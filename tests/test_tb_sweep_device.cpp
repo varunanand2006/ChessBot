@@ -2,7 +2,7 @@
 // (tb_sweep_device.hpp + tb_sweep_setup.hpp) converges to the SAME table as the
 // authoritative solve_sweep_comb.
 //
-// sweep_host_reference runs the device update (CH_HD) Jacobi-style on the HOST to
+// sweep_on_host runs the device update (CH_HD) Jacobi-style on the HOST to
 // a fixpoint. Its value[] must equal solve_sweep_comb's value[] at EVERY index —
 // a full local Phase 3 gate with no GPU. The device half (cuda/sweep_check.cu)
 // then runs the same update in a kernel and diffs against solve_sweep_comb.
@@ -53,7 +53,7 @@ void gate(std::vector<tb::Piece> extras, const char* name) {
 
     // Device-shaped sweep on the host.
     int passes = 0;
-    std::vector<int16_t> got = tb::sweep_host_reference(idx, &passes);
+    std::vector<int16_t> got = tb::sweep_on_host(*tb::build_sweep_setup(idx), default_threads(), &passes);
 
     if (got.size() != oracle.value.size()) { fail("size mismatch"); return; }
 

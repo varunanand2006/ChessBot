@@ -1,0 +1,25 @@
+# Local Slurm cluster. Only the controller is listed: it starts and stops the worker
+# containers itself, which is why it gets the Docker socket. That socket gives it
+# full control of Docker on this computer, so use this for local testing only.
+name: chess-tb
+services:
+  controller:
+    build: {context: ../.., dockerfile: cloud/slurm/Dockerfile}
+    image: chess-tb-slurm
+    hostname: controller
+    command: controller
+    init: true
+    networks: {cluster: {ipv4_address: 172.30.77.2}}
+    volumes:
+      - store:/store
+      - secret:/secret
+      - state:/var/lib/tb
+      - /var/run/docker.sock:/var/run/docker.sock
+networks:
+  cluster:
+    name: chess-tb
+    ipam: {config: [{subnet: 172.30.77.0/24}]}  # workers get .11 to .14
+volumes:
+  store: {name: chess-tb-store}
+  secret: {name: chess-tb-secret}
+  state: {name: chess-tb-state}

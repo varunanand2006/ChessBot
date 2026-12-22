@@ -13,8 +13,8 @@
 // global flag the host reads each pass.
 //
 // Environment:
-//   CHESS_TB_DIR       solved tables to read the captures from. Without it (or if
-//                      one is missing) they are solved on the CPU first.
+//   CHESS_TB_DIR       solved tables to read the captures from; a missing one is an
+//                      error. Without it they are solved on the CPU first.
 //   CHESS_TB_OUT       file to save the solved table to.
 //   CHESS_TB_VERIFY=0  skip the CPU check of <=4-man tables, which leaves the GPU
 //                      idle for seconds. For production runs; the tests keep it on.

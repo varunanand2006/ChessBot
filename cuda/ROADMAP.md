@@ -120,7 +120,7 @@ global convergence flag; ping-pong `int16[N]` value buffers.
   Capture sub-tables use the CombIndex layout (reuse `comb_encode`), not the
   dense Index — DTM is identical (test_tb_comb_solve), so no dense-indexer port.
 - **Local gate (no GPU), passing for 3-man:** `tests/test_tb_sweep_device.cpp`
-  runs the device update Jacobi-to-fixpoint on the host (`sweep_host_reference`)
+  runs the device update Jacobi-to-fixpoint on the host (`sweep_on_host`)
   and diffs vs `solve_sweep_comb` at every index — KRK (57,288, 33 passes) and
   KQK (57,288, 21 passes) exact. ctest `tb_sweep_device`. This is a real
   cross-check: Jacobi vs Gauss-Seidel, device movegen, comb-layout subs.

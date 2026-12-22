@@ -32,6 +32,7 @@
 #include "tb_material.hpp"
 #include "tb_pawn_index.hpp"
 #include "tb_pawn_solve.hpp"
+#include "tb_pawn_sweep_setup.hpp"
 #include "tb_probe.hpp"
 #include "tb_solve.hpp"
 #include "tb_sweep_setup.hpp"
@@ -184,32 +185,44 @@ void value_stats(const std::vector<int16_t>& value, std::size_t& w, std::size_t&
     }
 }
 
-// chess tbsave <material> <path> — solve the material on the host (the same
-// combinatorial sweep the GPU runs, via sweep_host_reference) and persist it.
-// Practical for <= 4 men on CPU; 5-man is the GPU's job (this is its CPU analog).
+// chess tbsave <material> <path>: solve on the CPU with the GPU kernels' code and
+// save the table. A stand-in for the GPU programs where there is no GPU, so it uses
+// the same settings: smaller tables are read from CHESS_TB_DIR if that is set.
+// CHESS_TB_THREADS limits the threads. Practical up to 4 men.
 int run_tbsave(int argc, char** argv) {
     std::vector<tb::Piece> extras;
     std::string name;
-    if (argc < 4 || !tb::parse_material(argv[2], extras, name, /*max_extras=*/6)) {
-        std::fprintf(stderr, "usage: chess tbsave <material> <path>   e.g. KQK, KQKR\n");
+    if (argc < 4 || !tb::parse_material(argv[2], extras, name, /*max_extras=*/3, /*allow_pawns=*/true)) {
+        std::fprintf(stderr, "usage: chess tbsave <material> <path>   e.g. KQK, KQKR, KPK\n");
         return 1;
     }
     const char* path = argv[3];
+    const char* dir  = std::getenv("CHESS_TB_DIR");
+    const char* env  = std::getenv("CHESS_TB_THREADS");
+    const int threads = env && std::atoi(env) > 0 ? std::atoi(env) : default_threads();
 
-    tb::CombIndex idx(std::move(extras));
-    std::printf("solving %s (%zu comb positions) on the host...\n", name.c_str(), idx.size());
     const auto t0 = std::chrono::steady_clock::now();
-    int passes = 0;
+    tb::MaterialTables cpu;
+    const tb::TableLoader load = tb::default_child_loader(cpu, dir ? dir : "");
     tb::Table t;
-    t.value = tb::sweep_host_reference(idx, &passes);
+    if (tb::has_pawns(extras)) {
+        const auto setup = tb::build_pawn_sweep(extras, load);
+        if (!setup) return 1;
+        t.value = tb::pawn_sweep_host(*setup, threads);
+        if (!tb::write_table(path, setup->index, t.value)) return 1;
+    } else {
+        const tb::CombIndex idx(extras);
+        const auto setup = tb::build_sweep_setup(idx, load);
+        if (!setup) return 1;
+        t.value = tb::sweep_on_host(*setup, threads);
+        if (!tb::write_table(path, idx, t)) return 1;
+    }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-
-    if (!tb::write_table(path, idx, t)) return 1;
 
     std::size_t w, l, d; int mw;
     value_stats(t.value, w, l, d, mw);
-    std::printf("wrote %s  N=%zu  W=%zu L=%zu D=%zu  maxWinDTM=%d plies (mate-in-%d)  %d passes  %.1fs\n",
-                path, idx.size(), w, l, d, mw, (mw + 1) / 2, passes, secs);
+    std::printf("wrote %s  N=%zu  W=%zu L=%zu D=%zu  maxWinDTM=%d plies (mate-in-%d)  %.1fs\n",
+                path, t.value.size(), w, l, d, mw, (mw + 1) / 2, secs);
     return 0;
 }
 

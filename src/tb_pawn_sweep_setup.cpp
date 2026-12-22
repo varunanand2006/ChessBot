@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
-#include <thread>
 #include <utility>
 
+#include "parallel_for.hpp"
 #include "slider.hpp"
 #include "tb_disk.hpp"
 #include "tb_material.hpp"
@@ -13,34 +13,16 @@
 
 namespace tb {
 
-namespace {
-
-// Run fn(begin, end) over [0, n) on `threads` threads, in chunks.
-template <class F>
-void parallel_for(std::size_t n, int threads, F&& fn) {
-    constexpr std::size_t kChunk = 1u << 15;
-    std::atomic<std::size_t> next{0};
-    std::vector<std::thread> pool;
-    for (int t = 0; t < threads; ++t)
-        pool.emplace_back([&] {
-            for (std::size_t b; (b = next.fetch_add(kChunk)) < n;) fn(b, std::min(b + kChunk, n));
-        });
-    for (std::thread& t : pool) t.join();
-}
-
-}  // namespace
-
 TableLoader default_child_loader(MaterialTables& tables, std::string dir) {
     return [&tables, dir = std::move(dir)](const std::vector<Piece>& extras, std::vector<int16_t>& value) {
         const LoadResult r = dir.empty() ? LoadResult::NotFound : load_values(dir, extras, value);
         if (r != LoadResult::NotFound) return r == LoadResult::Loaded;
 
-        const std::string name = material_name_canonical(extras);
-        if (extras.size() > 2) {
-            std::fprintf(stderr, "%s is needed but is not in the table directory\n", name.c_str());
+        if (!dir.empty() || extras.size() > 2) {
+            std::fprintf(stderr, "%s is needed but was not found (table directory: %s)\n",
+                         material_name_canonical(extras).c_str(), dir.empty() ? "none" : dir.c_str());
             return false;
         }
-        if (!dir.empty()) std::fprintf(stderr, "note: %s is not in %s, solving it on the CPU\n", name.c_str(), dir.c_str());
         value = has_pawns(extras) ? tables.pawn_table(extras).table.value : solve_sub_comb(extras);
         return true;
     };

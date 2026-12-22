@@ -79,11 +79,15 @@ cmake --build build --target cuda_sweep_check cuda_pawn_sweep
 # CHESS_TB_VERIFY=0 skips the CPU check of tables up to 4 men.
 CHESS_TB_DIR=tables CHESS_TB_OUT=tables/KQKR.tb ./build/cuda/cuda_sweep_check KQKR
 
-# KRPKR reads its four 5-man promotion tables from CHESS_TB_DIR. Make each one:
-CHESS_TB_OUT=tables/KRRKR.tb ./build/cuda/cuda_sweep_check KRRKR   # also KQRKR KRBKR KRNKR
+# KRPKR needs 11 smaller tables in CHESS_TB_DIR. List them in a valid order:
+python cloud/slurm/tb_graph.py KRPKR
 CHESS_TB_DIR=tables CHESS_TB_OUT=tables/KRPKR.tb ./build/cuda/cuda_pawn_sweep KRPKR
 python python/verify_tablebase.py --csv KRPKR_dump.csv
 ```
+
+## Many tables with Slurm
+
+See [cloud/slurm/README.md](../cloud/slurm/README.md).
 
 ## Tablebase tests
 

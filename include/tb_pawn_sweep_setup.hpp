@@ -39,9 +39,9 @@ struct PawnSweepSetup {
     DevicePawnSweep view(const int16_t* value, std::vector<DeviceChildTable>& views) const;
 };
 
-// Reads tables from `<dir>/<MATERIAL>.tb`. One of up to 4 men that is not there is
-// solved on the CPU instead, with a note, because that leaves the GPU waiting (KPKP
-// takes about 2 minutes). A missing 5-man table is an error.
+// Reads tables from `<dir>/<MATERIAL>.tb`; a missing one is an error, because
+// solving it on the spot would hide a broken job order and leave the GPU waiting.
+// With an empty `dir`, tables of up to 4 men are solved on the CPU instead.
 TableLoader default_child_loader(MaterialTables& tables, std::string dir);
 
 // Null if a child table is missing; the reason is printed to stderr.

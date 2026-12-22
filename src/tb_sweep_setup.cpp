@@ -1,11 +1,10 @@
 #include "tb_sweep_setup.hpp"
 
-#include <algorithm>
 #include <atomic>
 #include <cstdio>
-#include <thread>
 #include <utility>
 
+#include "parallel_for.hpp"
 #include "slider.hpp"
 #include "tb_index.hpp"
 #include "tb_material.hpp"
@@ -86,32 +85,23 @@ std::optional<SweepSetup> build_sweep_setup(const CombIndex& idx, const TableLoa
     return s;
 }
 
-std::vector<uint8_t> classify_on_host(const SweepSetup& s) {
+std::vector<uint8_t> classify_on_host(const SweepSetup& s, int threads) {
     slider::init();
     slider::DeviceSliders sliders;
     slider::get_device_sliders(sliders);
     std::vector<uint8_t> state(s.N);
-
-    constexpr std::size_t kChunk = 1u << 15;
-    std::atomic<std::size_t> next{0};
-    std::vector<std::thread> pool;
-    for (unsigned t = std::clamp(std::thread::hardware_concurrency(), 1u, 8u); t > 0; --t)
-        pool.emplace_back([&] {
-            for (std::size_t b; (b = next.fetch_add(kChunk)) < s.N;)
-                for (std::size_t i = b; i < std::min(b + kChunk, s.N); ++i)
-                    state[i] = sweep_classify(i, s.kt, s.mat, sliders);
-        });
-    for (std::thread& t : pool) t.join();
+    parallel_for(s.N, threads, [&](std::size_t lo, std::size_t hi) {
+        for (std::size_t i = lo; i < hi; ++i) state[i] = sweep_classify(i, s.kt, s.mat, sliders);
+    });
     return state;
 }
 
-std::vector<int16_t> sweep_host_reference(const CombIndex& idx, int* passes_out) {
+std::vector<int16_t> sweep_on_host(const SweepSetup& s, int threads, int* passes_out) {
     slider::init();
     slider::DeviceSliders sliders;
     slider::get_device_sliders(sliders);
 
-    const SweepSetup s = *build_sweep_setup(idx);
-    const std::vector<uint8_t> state = classify_on_host(s);
+    const std::vector<uint8_t> state = classify_on_host(s, threads);
     std::vector<DeviceSub> subs(static_cast<std::size_t>(s.mat.num_groups));
     s.device_subs(subs.data());
 
@@ -122,17 +112,18 @@ std::vector<int16_t> sweep_host_reference(const CombIndex& idx, int* passes_out)
     bool changed = true;
     int  passes  = 0;
     while (changed) {
-        changed = false;
-        for (std::size_t i = 0; i < s.N; ++i) {
-            if (state[i] == SW_SOLVE) {
-                const int16_t nv =
-                    sweep_update(i, v_old.data(), s.kt, s.mat, sliders, subs.data());
-                v_new[i] = nv;
-                if (nv != v_old[i]) changed = true;
-            } else {
-                v_new[i] = v_old[i];
+        std::atomic<bool> any{false};
+        parallel_for(s.N, threads, [&](std::size_t lo, std::size_t hi) {
+            bool mine = false;
+            for (std::size_t i = lo; i < hi; ++i) {
+                v_new[i] = state[i] == SW_SOLVE
+                               ? sweep_update(i, v_old.data(), s.kt, s.mat, sliders, subs.data())
+                               : v_old[i];
+                mine |= v_new[i] != v_old[i];
             }
-        }
+            if (mine) any = true;
+        });
+        changed = any;
         std::swap(v_old, v_new);
         if (++passes > MATE) break;  // safety; converges long before this
     }

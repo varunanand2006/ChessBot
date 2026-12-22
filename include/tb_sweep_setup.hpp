@@ -4,7 +4,7 @@
 // host only gathers what they read: the index description and one solved table per
 // possible capture, normally loaded from disk because an earlier job made it.
 //
-// build_sweep_setup() produces that package. sweep_host_reference() additionally
+// build_sweep_setup() produces that package. sweep_on_host() additionally
 // runs the FULL sweep on the host using the CH_HD device functions (Jacobi to a
 // fixpoint) — the local Phase 3 gate: its result is diffed against
 // solve_sweep_comb with no GPU involved.
@@ -17,6 +17,7 @@
 #include <optional>
 #include <vector>
 
+#include "parallel_for.hpp"  // default_threads
 #include "tb_comb_index.hpp"
 #include "tb_sweep_device.hpp"
 
@@ -62,11 +63,12 @@ std::optional<SweepSetup> build_sweep_setup(const CombIndex& idx, const TableLoa
 
 // sweep_classify for every index, on CPU threads. For the host-side checks: the
 // GPU program runs it as a kernel.
-std::vector<uint8_t> classify_on_host(const SweepSetup& s);
+std::vector<uint8_t> classify_on_host(const SweepSetup& s, int threads = default_threads());
 
-// Run the device-shaped sweep entirely on the host (Jacobi ping-pong to a
-// fixpoint). Returns value[] aligned with idx; *passes_out gets the iteration
-// count if non-null. This is the local reference for the Phase 3 gate.
-std::vector<int16_t> sweep_host_reference(const CombIndex& idx, int* passes_out = nullptr);
+// The whole solve with the kernel code, on CPU threads (Jacobi ping-pong to a
+// fixpoint). Returns value[] aligned with the index; *passes_out gets the iteration
+// count if non-null. Used by the tests and by `chess tbsave`.
+std::vector<int16_t> sweep_on_host(const SweepSetup& s, int threads = default_threads(),
+                                   int* passes_out = nullptr);
 
 }  // namespace tb

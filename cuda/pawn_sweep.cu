@@ -9,8 +9,9 @@
 //   * always: writes <MATERIAL>_dump.csv for python/verify_tablebase.py --csv
 //     (Lichess).
 //
-// Child tables are read from CHESS_TB_DIR. Missing ones of up to 4 men are solved
-// on the CPU; 5-man ones must be there (KRPKR needs KQRKR, KRBKR, KRNKR, KRRKR).
+// Child tables are read from CHESS_TB_DIR, and a missing one is an error (KRPKR
+// needs 11; cloud/slurm/tb_graph.py lists them). Without CHESS_TB_DIR, children of
+// up to 4 men are solved on the CPU first, which is enough for 4-man materials.
 // CHESS_TB_OUT saves the solved table.
 //
 // Built only where a CUDA compiler exists.
