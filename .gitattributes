@@ -1,3 +1,4 @@
 # These run inside Linux containers, where Windows line endings break them.
 *.sh text eol=lf
 cloud/slurm/** text eol=lf
+*.sha256 text eol=lf

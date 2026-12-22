@@ -46,3 +46,6 @@ cloud/win-roots.pem
 # Generated tablebases downloaded from S3 (~11 GB; regenerable on the GPU, not
 # source). The engine loads them via CHESS_TB_DIR at runtime.
 cloud/tables/
+# Output of cloud/gpu_test.sh
+/gpu_results*
+/gpu_tables/

@@ -40,6 +40,8 @@ cheap interruptible instances reasonable.
 |---|---|
 | `fanout.sh` | Fans one worker per GPU across a disjoint slice of the material list. |
 | `tb_batch.py` | The worker: for each material, skip if already present, else solve and upload. 5-piece → GPU sweep, ≤4-piece → CPU. Local dir or `s3://` destination. |
+| `gpu_test.sh` | Tests and times the solvers on one rented GPU (below). |
+| `slurm/` | Runs the tables as Slurm jobs with autoscaling workers; local for now. |
 | `Dockerfile` | Multi-stage worker image. CUDA `devel` compiles `chess` + `cuda_sweep_check`; `runtime` ships them + the AWS CLI. |
 | `terraform-runpod/` | RunPod GPU pod + an AWS S3 bucket and a scoped IAM user whose key is injected into the pod. |
 | `terraform/` | The all-AWS alternative: S3 bucket, least-privilege instance role, spot `g5.xlarge` that builds, runs, and self-terminates. |
@@ -62,6 +64,35 @@ Re-running skips what's already there. Then probe the result:
 ```bash
 CHESS_TB_DIR=./bucket ./build/chess.exe search 12 "8/8/8/8/8/2k5/8/R3K3 w - - 0 1"
 ```
+
+## Test the solvers on one rented GPU
+
+`gpu_test.sh` builds the code, runs the GPU checks, times KQKR, then solves KRPKR and
+the 19 tables under it. It times each job and compares 19 of the 20 files with known
+good ones (`known_tables.sha256`). KRPKR has none yet, so Lichess checks it afterwards.
+
+1. Push your commits: the machine downloads the code from GitHub.
+2. On RunPod, start one RTX 5090 pod with the image
+   `runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404` and a 30 GB container disk. A
+   5090 needs CUDA 12.8 or newer, which this image has.
+3. In the pod's terminal:
+
+   ```bash
+   git clone https://github.com/varunanand2006/ChessBot.git && cd ChessBot
+   bash cloud/gpu_test.sh
+   ```
+
+4. Copy `gpu_results.tgz` back (`scp`, or download it in JupyterLab), then **stop and
+   delete the pod**. The tables themselves are not in it.
+5. At home, check KRPKR's sampled positions against Lichess:
+
+   ```bash
+   tar -xzf gpu_results.tgz
+   python python/verify_tablebase.py --csv gpu_results/KRPKR_dump.csv
+   ```
+
+If something fails, the script stops, says why and still packs the results. Running it
+again skips finished tables. No single step may take more than 30 minutes.
 
 ## Run on multiple GPUs (RunPod → S3)
 
