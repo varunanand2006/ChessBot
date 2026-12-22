@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -23,8 +24,11 @@
 #include "tb_comb_index.hpp"
 #include "tb_disk.hpp"
 #include "tb_index.hpp"
+#include "tb_material.hpp"
+#include "tb_pawn_solve.hpp"
 #include "tb_probe.hpp"
 #include "tb_solve.hpp"
+#include "tb_sweep_setup.hpp"
 #include "types.hpp"
 
 namespace {
@@ -123,6 +127,28 @@ void check_probe_wiring() {
 
 }  // namespace
 
+// Loading by material must return the table in that material's own order, whether
+// the file has these colours or the opposite ones.
+void check_load_values(const std::vector<tb::Piece>& stored, const std::vector<tb::Piece>& asked,
+                       const char* name) {
+    tb::MaterialTables cpu;
+    auto solve = [&](const std::vector<tb::Piece>& e) {
+        return tb::has_pawns(e) ? cpu.pawn_table(e).table.value : tb::solve_sub_comb(e);
+    };
+    const std::string dir  = std::filesystem::temp_directory_path().string();
+    const std::string path = dir + "/" + tb::material_name_canonical(stored) + ".tb";
+    tb::Table t;
+    t.value = solve(stored);
+    const bool saved = tb::has_pawns(stored) ? tb::write_table(path, tb::PawnIndex(stored), t.value)
+                                             : tb::write_table(path, tb::CombIndex(stored), t);
+    std::vector<int16_t> got;
+    const tb::LoadResult r = tb::load_values(dir, asked, got);
+    std::remove(path.c_str());
+    if (!saved || r != tb::LoadResult::Loaded || got != solve(asked)) fail(name);
+    else std::printf("[ OK ] %s: all %zu values match a direct solve\n", name, got.size());
+    if (tb::load_values(dir, asked, got) != tb::LoadResult::NotFound) fail("missing file not reported");
+}
+
 int main() {
     slider::init();
     using PT = PieceType;
@@ -131,6 +157,11 @@ int main() {
     check({{W, PT::Rook}},  "KRK");
     check({{W, PT::Queen}}, "KQK");
     check_probe_wiring();
+    const Color B = Color::Black;
+    check_load_values({{W, PT::Queen}, {B, PT::Rook}}, {{W, PT::Queen}, {B, PT::Rook}}, "KQKR from KQKR.tb");
+    check_load_values({{W, PT::Queen}, {B, PT::Rook}}, {{W, PT::Rook}, {B, PT::Queen}}, "KRKQ from KQKR.tb");
+    check_load_values({{W, PT::Rook}, {W, PT::Rook}}, {{B, PT::Rook}, {B, PT::Rook}}, "KKRR from KRRK.tb");
+    check_load_values({{W, PT::Pawn}}, {{B, PT::Pawn}}, "KKP from KPK.tb");
 
     if (g_failures == 0) { std::printf("\nAll tb_disk persistence tests passed.\n"); return 0; }
     std::printf("\n%d tb_disk test(s) failed.\n", g_failures);

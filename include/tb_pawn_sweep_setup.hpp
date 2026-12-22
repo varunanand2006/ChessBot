@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -15,6 +14,7 @@
 #include "tb_pawn_index.hpp"
 #include "tb_pawn_solve.hpp"
 #include "tb_pawn_sweep_device.hpp"
+#include "tb_sweep_setup.hpp"  // TableLoader
 
 namespace tb {
 
@@ -39,17 +39,14 @@ struct PawnSweepSetup {
     DevicePawnSweep view(const int16_t* value, std::vector<DeviceChildTable>& views) const;
 };
 
-// Fills `value` for a child material, laid out by CombIndex (pawnless) or
-// PawnIndex. Returns false if the table is not available.
-using ChildLoader = std::function<bool(const std::vector<Piece>&, std::vector<int16_t>& value)>;
-
-// Solves children of up to 4 men on the CPU and reads larger ones from
-// `<dir>/<MATERIAL>.tb`.
-ChildLoader default_child_loader(MaterialTables& tables, std::string dir);
+// Reads tables from `<dir>/<MATERIAL>.tb`. One of up to 4 men that is not there is
+// solved on the CPU instead, with a note, because that leaves the GPU waiting (KPKP
+// takes about 2 minutes). A missing 5-man table is an error.
+TableLoader default_child_loader(MaterialTables& tables, std::string dir);
 
 // Null if a child table is missing; the reason is printed to stderr.
 std::unique_ptr<PawnSweepSetup> build_pawn_sweep(const std::vector<Piece>& extras,
-                                                 const ChildLoader& load);
+                                                 const TableLoader& load);
 
 // Run the whole solve on CPU threads. Illegal positions get value 0. Slices listed
 // after the first `max_slices` in `order` are left unsolved.

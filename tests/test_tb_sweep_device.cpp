@@ -19,6 +19,9 @@
 // won/lost value must be backed by a child exactly one ply nearer mate, so a
 // wrong value cannot support itself around a cycle.
 //
+// Classification (sweep_classify) is also compared directly with the host's own
+// legality test and move generator, which share no code with it.
+//
 // KRK/KQK run by default (3-man, seconds). KQKR (4-man) is `slow`/manual: the
 // host Jacobi sweep over 3.49M positions is minutes — that slowness is exactly
 // why the real KQKR run happens on the GPU (cuda/sweep_check.cu).
@@ -28,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include "movegen.hpp"
 #include "slider.hpp"
 #include "slider_device.hpp"
 #include "tb_index.hpp"
@@ -67,6 +71,35 @@ void gate(std::vector<tb::Piece> extras, const char* name) {
                 name, got.size(), passes);
 }
 
+// sweep_classify against Index::legal + movegen, at every `step`-th index.
+void gate_classify(std::vector<tb::Piece> extras, const char* name, std::size_t step) {
+    const tb::CombIndex idx(extras);
+    slider::DeviceSliders sliders;
+    slider::get_device_sliders(sliders);
+    tb::DeviceKingTable kt;
+    tb::DeviceMaterial  mat;
+    idx.fill_device(kt, mat);
+
+    std::size_t seen[4] = {}, diffs = 0;
+    int sq[tb::CombIndex::kMaxMen];
+    Color stm;
+    for (std::size_t i = 0; i < idx.size(); i += step) {
+        idx.decode(i, sq, &stm);
+        uint8_t want = tb::SW_ILLEGAL;
+        if (tb::Index::legal(extras, sq, stm)) {
+            Position pos = idx.make_position(sq, stm, /*with_zobrist=*/false);
+            MoveList ml;
+            movegen::generate_legal(pos, ml);
+            want = ml.size() ? tb::SW_SOLVE : movegen::in_check(pos) ? tb::SW_MATE : tb::SW_STALE;
+        }
+        ++seen[want];
+        diffs += tb::sweep_classify(i, kt, mat, sliders) != want;
+    }
+    if (diffs) { std::printf("  %s: %zu positions classified wrongly\n", name, diffs); fail("classification"); return; }
+    std::printf("[ OK ] %-7s  classified: illegal=%zu live=%zu mate=%zu stalemate=%zu\n", name,
+                seen[tb::SW_ILLEGAL], seen[tb::SW_SOLVE], seen[tb::SW_MATE], seen[tb::SW_STALE]);
+}
+
 // One-pass fixpoint check of the device update against the dense solver.
 void gate_fixpoint(std::vector<tb::Piece> extras, const char* name) {
     tb::CombIndex idx(extras);
@@ -75,17 +108,18 @@ void gate_fixpoint(std::vector<tb::Piece> extras, const char* name) {
 
     slider::DeviceSliders sliders;
     slider::get_device_sliders(sliders);
-    const tb::SweepSetup s = tb::build_sweep_setup(idx);
+    const tb::SweepSetup s = *tb::build_sweep_setup(idx);
+    const std::vector<uint8_t> state = tb::classify_on_host(s);
     std::vector<tb::DeviceSub> subs(static_cast<std::size_t>(s.mat.num_groups));
     s.device_subs(subs.data());
 
-    std::vector<int16_t> v = s.v_init;
+    std::vector<int16_t> v(s.N);
     for (std::size_t i = 0; i < s.N; ++i)
-        if (s.state[i] == tb::SW_SOLVE) v[i] = dt.value[dense.encode(idx.decode_pos(i))];
+        v[i] = state[i] != tb::SW_SOLVE ? tb::sweep_start_value(state[i]) : dt.value[dense.encode(idx.decode_pos(i))];
 
     std::size_t live = 0, diffs = 0;
     for (std::size_t i = 0; i < s.N; ++i) {
-        if (s.state[i] != tb::SW_SOLVE) continue;
+        if (state[i] != tb::SW_SOLVE) continue;
         ++live;
         if (tb::sweep_update(i, v.data(), s.kt, s.mat, sliders, subs.data()) != v[i]) ++diffs;
     }
@@ -108,6 +142,11 @@ int main(int argc, char** argv) {
 
     gate({{W, PT::Rook}},  "KRK");   // mate-in-16 theory
     gate({{W, PT::Queen}}, "KQK");   // mate-in-10 theory
+
+    gate_classify({{W, PT::Queen}, {B, PT::Rook}},                    "KQKR",  1);
+    gate_classify({{W, PT::Knight}, {W, PT::Knight}},                 "KNNK",  1);
+    gate_classify({{W, PT::Queen}, {W, PT::Rook}, {B, PT::Rook}},     "KQRKR", 499);
+    gate_classify({{W, PT::Bishop}, {W, PT::Bishop}, {B, PT::Knight}}, "KBBKN", 499);
 
     if (slow) {
         // 4-man: minutes on the host (the reason the real run is on the GPU).

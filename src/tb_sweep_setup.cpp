@@ -1,10 +1,14 @@
 #include "tb_sweep_setup.hpp"
 
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <thread>
 #include <utility>
 
-#include "movegen.hpp"
 #include "slider.hpp"
 #include "tb_index.hpp"
+#include "tb_material.hpp"
 #include "tb_solve.hpp"
 
 namespace tb {
@@ -15,9 +19,8 @@ namespace tb {
 //
 // WHY not solve_sweep_comb here: that memoryless comb solver regenerates every
 // move each pass (the GPU-shape CPU baseline), so it is ~100x slower — ~10 min
-// per 4-man sub. A 5-man has THREE 4-man subs, i.e. ~30 min of pure host setup
-// (idle GPU time on a rented box) before the device sweep can even start. Since
-// the sweep only READS these sub-tables as fixed capture boundaries, any solver
+// per 4-man sub. This is the fallback for a sub-table that is not on disk, so the
+// GPU waits while it runs. Since the sweep only READS these sub-tables as fixed capture boundaries, any solver
 // that yields the correct comb-keyed DTM is interchangeable — pick the fast one.
 //
 // WHY it is bit-identical to solve_sweep_comb: comb-sweep value == dense-sweep
@@ -43,42 +46,14 @@ std::vector<int16_t> solve_sub_comb(const std::vector<Piece>& rem) {
     return value;
 }
 
-SweepSetup build_sweep_setup(const CombIndex& idx) {
+std::optional<SweepSetup> build_sweep_setup(const CombIndex& idx, const TableLoader& load) {
     const std::vector<Piece>& extras = idx.extras();
 
     SweepSetup s;
     s.N = idx.size();
     idx.fill_device(s.kt, s.mat);
 
-    // --- Pass 0: classify (mirrors solve_sweep_comb) -----------------------
-    s.state.assign(s.N, SW_ILLEGAL);
-    s.v_init.assign(s.N, 0);
-    int sq[CombIndex::kMaxMen];
-    Color stm;
-    for (std::size_t i = 0; i < s.N; ++i) {
-        idx.decode(i, sq, &stm);
-        if (!Index::legal(extras, sq, stm)) continue;  // SW_ILLEGAL
-        Position pos = idx.make_position(sq, stm, /*with_zobrist=*/false);
-        MoveList ml;
-        movegen::generate_legal(pos, ml);
-        if (ml.size() == 0) {
-            if (movegen::in_check(pos)) {
-                s.state[i]  = SW_MATE;
-                s.v_init[i] = static_cast<int16_t>(-MATE);
-            } else {
-                s.state[i] = SW_STALE;  // v stays 0
-            }
-        } else {
-            s.state[i] = SW_SOLVE;
-        }
-    }
-
-    // --- Capture-exit sub-tables, one per group ----------------------------
-    // Group g's piece is (color,type) from the device descriptor; the sub is the
-    // material with that one piece removed. Solved by solve_sub_comb (fast dense
-    // solve + comb-key remap) so the values are comb-keyed (== dense DTM, per
-    // test_tb_comb_solve) — see the helper's note for why this replaced the
-    // ~10-min-per-sub memoryless solve_sweep_comb.
+    // One sub-table per group: the material with one of that group's pieces gone.
     s.subs.resize(static_cast<std::size_t>(s.mat.num_groups));
     for (int g = 0; g < s.mat.num_groups; ++g) {
         const Color     gc = static_cast<Color>(s.mat.groups[g].color);
@@ -91,19 +66,43 @@ SweepSetup build_sweep_setup(const CombIndex& idx) {
             rem.push_back(p);
         }
 
-        SweepSetup::HostSub sub;
+        SweepSetup::HostSub& sub = s.subs[static_cast<std::size_t>(g)];
         if (rem.empty()) {
             sub.draw = 1;  // capture reaches bare KK
-        } else {
-            CombIndex sub_idx(rem);
-            sub.value = solve_sub_comb(rem);  // dense solve + remap to comb keys
-            DeviceKingTable tmp_kt;  // discarded; sub encode uses the main kt
-            sub_idx.fill_device(tmp_kt, sub.mat);
+            continue;
         }
-        s.subs[static_cast<std::size_t>(g)] = std::move(sub);
-    }
+        if (!load) sub.value = solve_sub_comb(rem);
+        else if (!load(rem, sub.value)) return std::nullopt;
 
+        const CombIndex sub_idx(rem);
+        if (sub.value.size() != sub_idx.size()) {
+            std::fprintf(stderr, "%s: table has %zu entries, expected %zu\n",
+                         material_name_canonical(rem).c_str(), sub.value.size(), sub_idx.size());
+            return std::nullopt;
+        }
+        DeviceKingTable unused;  // the king table is the same for every material
+        sub_idx.fill_device(unused, sub.mat);
+    }
     return s;
+}
+
+std::vector<uint8_t> classify_on_host(const SweepSetup& s) {
+    slider::init();
+    slider::DeviceSliders sliders;
+    slider::get_device_sliders(sliders);
+    std::vector<uint8_t> state(s.N);
+
+    constexpr std::size_t kChunk = 1u << 15;
+    std::atomic<std::size_t> next{0};
+    std::vector<std::thread> pool;
+    for (unsigned t = std::clamp(std::thread::hardware_concurrency(), 1u, 8u); t > 0; --t)
+        pool.emplace_back([&] {
+            for (std::size_t b; (b = next.fetch_add(kChunk)) < s.N;)
+                for (std::size_t i = b; i < std::min(b + kChunk, s.N); ++i)
+                    state[i] = sweep_classify(i, s.kt, s.mat, sliders);
+        });
+    for (std::thread& t : pool) t.join();
+    return state;
 }
 
 std::vector<int16_t> sweep_host_reference(const CombIndex& idx, int* passes_out) {
@@ -111,19 +110,21 @@ std::vector<int16_t> sweep_host_reference(const CombIndex& idx, int* passes_out)
     slider::DeviceSliders sliders;
     slider::get_device_sliders(sliders);
 
-    SweepSetup s = build_sweep_setup(idx);
+    const SweepSetup s = *build_sweep_setup(idx);
+    const std::vector<uint8_t> state = classify_on_host(s);
     std::vector<DeviceSub> subs(static_cast<std::size_t>(s.mat.num_groups));
     s.device_subs(subs.data());
 
     // Jacobi ping-pong to a fixpoint — the exact shape the GPU driver runs.
-    std::vector<int16_t> v_old = s.v_init;
-    std::vector<int16_t> v_new = s.v_init;
+    std::vector<int16_t> v_old(s.N);
+    for (std::size_t i = 0; i < s.N; ++i) v_old[i] = sweep_start_value(state[i]);
+    std::vector<int16_t> v_new = v_old;
     bool changed = true;
     int  passes  = 0;
     while (changed) {
         changed = false;
         for (std::size_t i = 0; i < s.N; ++i) {
-            if (s.state[i] == SW_SOLVE) {
+            if (state[i] == SW_SOLVE) {
                 const int16_t nv =
                     sweep_update(i, v_old.data(), s.kt, s.mat, sliders, subs.data());
                 v_new[i] = nv;

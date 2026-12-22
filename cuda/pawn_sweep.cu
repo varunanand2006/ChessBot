@@ -4,13 +4,14 @@
 //
 // The kernels and the slice-by-slice method are in tb_pawn_sweep_device.hpp. This
 // file uploads the child tables, runs the slices in order and checks the result:
-//   * up to 4 men: bit-exact against the CPU solver (MaterialTables).
-//   * 5 men: no CPU table to compare with, so it writes <MATERIAL>_dump.csv for
-//     python/verify_tablebase.py --csv (Lichess).
+//   * up to 4 men: bit-exact against the CPU solver (MaterialTables), unless
+//     CHESS_TB_VERIFY=0. For KPKP that check keeps the GPU idle for 2 minutes.
+//   * always: writes <MATERIAL>_dump.csv for python/verify_tablebase.py --csv
+//     (Lichess).
 //
-// Child tables of up to 4 men are solved on the CPU at startup. 5-man ones are
-// read from CHESS_TB_DIR; KRPKR needs KQRKR, KRBKR, KRNKR and KRRKR, all made by
-// cuda_sweep_check with CHESS_TB_OUT. CHESS_TB_OUT here saves the solved table.
+// Child tables are read from CHESS_TB_DIR. Missing ones of up to 4 men are solved
+// on the CPU; 5-man ones must be there (KRPKR needs KQRKR, KRBKR, KRNKR, KRRKR).
+// CHESS_TB_OUT saves the solved table.
 //
 // Built only where a CUDA compiler exists.
 
@@ -197,13 +198,15 @@ int main(int argc, char** argv) {
                 (max_win + 1) / 2);
 
     // --- Check ------------------------------------------------------------------
-    if (idx.men() <= 4) {
+    const char* verify = std::getenv("CHESS_TB_VERIFY");
+    if (idx.men() <= 4 && !(verify && std::string(verify) == "0")) {
         const std::vector<int16_t>& want = cpu.pawn_table(extras).table.value;
         size_t bad = 0;
         for (size_t i = 0; i < N; ++i) bad += got[i] != want[i];
         if (bad) { std::printf("FAIL: %zu / %zu differ from the CPU solver\n", bad, N); return 1; }
         std::printf("PASS: identical to the CPU solver on all %zu indices\n", N);
-    } else if (first_legal < N) {
+    }
+    if (first_legal < N) {
         const std::string csv_path = name + "_dump.csv";
         std::ofstream csv(csv_path);
         auto emit = [&](uint64_t i) {

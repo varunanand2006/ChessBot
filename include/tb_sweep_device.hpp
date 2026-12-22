@@ -32,8 +32,8 @@
 
 namespace tb {
 
-// Per-position liveness/terminal class, filled once on the host (mirrors the
-// ST_* enum in solve_sweep_comb). The device kernel updates only SW_SOLVE nodes.
+// Per-position liveness/terminal class, filled once by sweep_classify (mirrors the
+// ST_* enum in solve_sweep_comb). sweep_update runs only on SW_SOLVE nodes.
 enum : uint8_t { SW_ILLEGAL = 0, SW_SOLVE = 1, SW_MATE = 2, SW_STALE = 3 };
 
 // A capture-exit sub-table for one piece group (the material with that group's
@@ -87,6 +87,43 @@ CH_HD inline uint64_t sweep_encode_position(const Position& p,
         for (int j = 0; j < G.count; ++j, bb &= bb - 1) sq[2 + G.slots[j]] = ctz_dev(bb);
     }
     return comb_encode(sq, (p.side_to_move == Color::Black) ? 1 : 0, kt, mat);
+}
+
+// Class of index i, run once per position before the first pass.
+//
+// WHY on the GPU: on one CPU thread this took 185 s for a 5-man table (209.7 M
+// positions), while the solve itself took 7-85 s, so the GPU mostly sat waiting.
+// It is the same work as part of one pass: decode, generate, test king safety. It
+// also means `state` and the starting values are never built on the host and
+// copied over.
+//
+// Two of Index::legal's checks are not needed: comb_decode always puts the pieces
+// on different squares and only produces king pairs that are not adjacent.
+CH_HD inline uint8_t sweep_classify(uint64_t i, const DeviceKingTable& kt,
+                                    const DeviceMaterial& mat,
+                                    const slider::DeviceSliders& S) {
+    int sq[kDevMaxMen];
+    int bit;
+    comb_decode(i, sq, &bit, kt, mat);
+    Position pos = sweep_make_position(sq, bit ? Color::Black : Color::White, mat);
+    const Color us = pos.side_to_move, them = ~us;
+    if (movegen_dev::is_attacked(pos, movegen_dev::king_square(pos, them), us, S)) return SW_ILLEGAL;
+
+    MoveList pseudo;
+    movegen_dev::generate_pseudo_legal(pos, pseudo, S);
+    for (int k = 0; k < pseudo.size(); ++k) {
+        StateInfo st;
+        movegen_dev::make_move(pos, pseudo[k], st);
+        const bool legal = !movegen_dev::is_attacked(pos, movegen_dev::king_square(pos, us), them, S);
+        movegen_dev::unmake_move(pos, pseudo[k], st);
+        if (legal) return SW_SOLVE;  // one legal move settles it
+    }
+    return movegen_dev::is_attacked(pos, movegen_dev::king_square(pos, us), them, S) ? SW_MATE : SW_STALE;
+}
+
+// Value before the first pass: checkmates are final, everything else starts at 0.
+CH_HD inline int16_t sweep_start_value(uint8_t state) {
+    return state == SW_MATE ? static_cast<int16_t>(-MATE) : static_cast<int16_t>(0);
 }
 
 // The per-node retrograde update. Precondition: state[i] == SW_SOLVE. Returns the

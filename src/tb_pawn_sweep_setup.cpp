@@ -30,26 +30,24 @@ void parallel_for(std::size_t n, int threads, F&& fn) {
 
 }  // namespace
 
-ChildLoader default_child_loader(MaterialTables& tables, std::string dir) {
+TableLoader default_child_loader(MaterialTables& tables, std::string dir) {
     return [&tables, dir = std::move(dir)](const std::vector<Piece>& extras, std::vector<int16_t>& value) {
-        if (extras.size() <= 2) {
-            value = has_pawns(extras) ? tables.pawn_table(extras).table.value : solve_sub_comb(extras);
-            return true;
-        }
+        const LoadResult r = dir.empty() ? LoadResult::NotFound : load_values(dir, extras, value);
+        if (r != LoadResult::NotFound) return r == LoadResult::Loaded;
+
         const std::string name = material_name_canonical(extras);
-        if (dir.empty()) {
-            std::fprintf(stderr, "%s is needed but no table directory was given\n", name.c_str());
+        if (extras.size() > 2) {
+            std::fprintf(stderr, "%s is needed but is not in the table directory\n", name.c_str());
             return false;
         }
-        auto t = DiskTable::open(dir + "/" + name + ".tb");
-        if (!t) return false;
-        value = t->take_values();
+        if (!dir.empty()) std::fprintf(stderr, "note: %s is not in %s, solving it on the CPU\n", name.c_str(), dir.c_str());
+        value = has_pawns(extras) ? tables.pawn_table(extras).table.value : solve_sub_comb(extras);
         return true;
     };
 }
 
 std::unique_ptr<PawnSweepSetup> build_pawn_sweep(const std::vector<Piece>& extras,
-                                                 const ChildLoader& load) {
+                                                 const TableLoader& load) {
     std::unique_ptr<PawnSweepSetup> s(new PawnSweepSetup{PawnIndex(extras), {}, {}, {}, {}});
     std::fill_n(&s->child_id[0][0][0], sizeof(s->child_id), int8_t{-1});
 

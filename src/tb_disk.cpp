@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 
 #include "tb_material.hpp"  // type_letter
 #include "types.hpp"
@@ -181,6 +182,55 @@ bool DiskTable::decode_pos(std::size_t i, Position& pos) const {
 int16_t DiskTable::probe(const Position& pos) const {
     const std::size_t i = pawn_ ? pawn_->encode(pos) : comb_->encode(pos);
     return i < value_.size() ? value_[i] : int16_t{0};
+}
+
+namespace {
+
+// The same position with White and Black exchanged, mirrored top to bottom.
+Position swap_colors(const Position& p) {
+    Position q{};
+    for (int t = 0; t < NUM_PIECE_TYPES; ++t) q.by_type[t] = __builtin_bswap64(p.by_type[t]);
+    q.by_color[0]  = __builtin_bswap64(p.by_color[1]);
+    q.by_color[1]  = __builtin_bswap64(p.by_color[0]);
+    q.side_to_move = ~p.side_to_move;
+    return q;
+}
+
+}  // namespace
+
+LoadResult load_values(const std::string& dir, const std::vector<Piece>& extras,
+                       std::vector<int16_t>& value) {
+    auto path_of = [&](const std::vector<Piece>& e) { return dir + "/" + material_name_canonical(e) + ".tb"; };
+    auto exists  = [](const std::string& p) { return std::ifstream(p).good(); };
+
+    if (const std::string path = path_of(extras); exists(path)) {
+        auto t = DiskTable::open(path);
+        if (!t) return LoadResult::Failed;
+        value = t->take_values();
+        return LoadResult::Loaded;
+    }
+
+    std::vector<Piece> swapped = extras;
+    for (Piece& p : swapped) p.color = ~p.color;
+    const std::string path = path_of(swapped);
+    if (!exists(path)) return LoadResult::NotFound;
+    const auto t = DiskTable::open(path);
+    if (!t) return LoadResult::Failed;
+
+    auto convert = [&](const auto& idx, auto&& decode) {
+        value.assign(idx.size(), 0);
+        Position pos;
+        for (std::size_t i = 0; i < idx.size(); ++i)
+            if (decode(i, pos)) value[i] = t->probe(swap_colors(pos));
+    };
+    if (has_pawns(extras)) {
+        const PawnIndex idx(extras);
+        convert(idx, [&](std::size_t i, Position& pos) { return idx.decode_pos(i, pos); });
+    } else {
+        const CombIndex idx(extras);
+        convert(idx, [&](std::size_t i, Position& pos) { pos = idx.decode_pos(i); return true; });
+    }
+    return LoadResult::Loaded;
 }
 
 }  // namespace tb

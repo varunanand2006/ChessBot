@@ -1,9 +1,8 @@
 // Host-side setup for the device retrograde sweep (Phase 3).
 //
-// The GPU kernel only runs the per-node update (tb_sweep_device.hpp). Everything
-// one-time — classifying positions, and solving the capture-exit sub-tables —
-// happens here on the host, exactly mirroring solve_sweep_comb's pass 0 and
-// sub-table build, then packaged as POD arrays to upload.
+// The kernels (tb_sweep_device.hpp) classify the positions and run every pass. The
+// host only gathers what they read: the index description and one solved table per
+// possible capture, normally loaded from disk because an earlier job made it.
 //
 // build_sweep_setup() produces that package. sweep_host_reference() additionally
 // runs the FULL sweep on the host using the CH_HD device functions (Jacobi to a
@@ -14,6 +13,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <vector>
 
 #include "tb_comb_index.hpp"
@@ -25,8 +26,6 @@ struct SweepSetup {
     std::size_t          N = 0;
     DeviceKingTable      kt{};      // aliases the CombIndex's KingTable storage
     DeviceMaterial       mat{};
-    std::vector<uint8_t> state;     // N — SW_ILLEGAL/SOLVE/MATE/STALE
-    std::vector<int16_t> v_init;    // N — MATE nodes pinned to -MATE, else 0
 
     // One capture-exit sub-table per main group. Owns the value storage; the
     // material descriptor is a self-contained POD copy. sub encode uses the MAIN
@@ -53,8 +52,17 @@ struct SweepSetup {
 // then reorders.
 std::vector<int16_t> solve_sub_comb(const std::vector<Piece>& extras);
 
-// Classify every index + solve the capture sub-tables.
-SweepSetup build_sweep_setup(const CombIndex& idx);
+// Fills `value` with the solved table for a material, laid out by CombIndex
+// (pawnless) or PawnIndex. Returns false if the table is not available.
+using TableLoader = std::function<bool(const std::vector<Piece>&, std::vector<int16_t>& value)>;
+
+// Gather the capture sub-tables. Without a loader they are solved on the CPU.
+// Empty if one is missing or has the wrong size; the reason goes to stderr.
+std::optional<SweepSetup> build_sweep_setup(const CombIndex& idx, const TableLoader& load = {});
+
+// sweep_classify for every index, on CPU threads. For the host-side checks: the
+// GPU program runs it as a kernel.
+std::vector<uint8_t> classify_on_host(const SweepSetup& s);
 
 // Run the device-shaped sweep entirely on the host (Jacobi ping-pong to a
 // fixpoint). Returns value[] aligned with idx; *passes_out gets the iteration

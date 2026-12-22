@@ -74,4 +74,11 @@ private:
     std::vector<int16_t>     value_;
 };
 
+// Load the solved values for `extras` from `dir`, in that material's own index
+// order. Only one of KQKR / KRKQ is ever solved, since they are the same endgame
+// with the colours swapped; if the file is the other one, it is converted.
+enum class LoadResult { Loaded, NotFound, Failed };
+LoadResult load_values(const std::string& dir, const std::vector<Piece>& extras,
+                       std::vector<int16_t>& value);
+
 }  // namespace tb

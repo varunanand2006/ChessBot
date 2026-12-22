@@ -66,6 +66,11 @@ solved then checked against the Lichess (Gaviota DTM) API. 28/28 materials pass,
 | KQRB vs K | 5 | 11 | 7.3 | 32/32 |
 | KQRN vs K | 5 | 11 | 7.2 | 32/32 |
 
+- **"solve (s)" is GPU kernel time, not job time.** Each job took about 8-10
+  minutes, because one CPU thread classified all 209.7 M positions before the first
+  pass (185 s for KQRKR on a desktop CPU, longer on the rented box). The kernel
+  `k_classify` now does that step and captures are read from disk. The new job time
+  has not been measured on a GPU yet.
 - Total GPU solve time 873 s (~14.5 min) for all 28. Solve time tracks mate
   depth (Jacobi pass count), not table size — every material is the same
   209,674,080 positions. Deepest is KBN vs KN mate-in-107 (213 plies), among the
