@@ -77,6 +77,30 @@ add_test(NAME tb_comb_index COMMAND test_tb_comb_index)
 add_test(NAME tb_comb_index_slow COMMAND test_tb_comb_index slow)
 set_tests_properties(tb_comb_index_slow PROPERTIES TIMEOUT 300 LABELS deep)
 
+# Pawn index (2-fold symmetry): every legal placement of KPK is enumerated and
+# must land on exactly one index. `slow` adds 4-man (full) and 5-man (sampled).
+add_executable(test_tb_pawn_index test_tb_pawn_index.cpp)
+target_link_libraries(test_tb_pawn_index PRIVATE chess_engine chess_project_options)
+add_test(NAME tb_pawn_index COMMAND test_tb_pawn_index)
+add_test(NAME tb_pawn_index_slow COMMAND test_tb_pawn_index slow)
+set_tests_properties(tb_pawn_index_slow PROPERTIES TIMEOUT 300 LABELS deep)
+
+# Pawn solver: KPK (with its promotion tables) vs an independent raw-square
+# solver, on every legal position.
+add_executable(test_tb_pawn_solve test_tb_pawn_solve.cpp)
+target_link_libraries(test_tb_pawn_solve PRIVATE chess_engine chess_project_options)
+add_test(NAME tb_pawn_solve COMMAND test_tb_pawn_solve)
+
+# GPU kernel code for pawns, run on the host: KPK solved in full and compared with
+# the CPU solver. The 4-man materials are separate tests so they run side by side.
+add_executable(test_tb_pawn_sweep test_tb_pawn_sweep.cpp)
+target_link_libraries(test_tb_pawn_sweep PRIVATE chess_engine chess_project_options)
+add_test(NAME tb_pawn_sweep COMMAND test_tb_pawn_sweep)
+foreach(m KPPK KPKR KPKP)
+    add_test(NAME tb_pawn_sweep_${m} COMMAND test_tb_pawn_sweep ${m})
+    set_tests_properties(tb_pawn_sweep_${m} PROPERTIES TIMEOUT 900 LABELS deep PROCESSORS 4)
+endforeach()
+
 # Phase 3 / Step 3: the DEVICE-shaped retrograde sweep (tb_sweep_device.hpp,
 # run Jacobi on the host by sweep_host_reference) must converge to the same table
 # as solve_sweep_comb. CH_HD, so this HOST test is a full local Phase 3 gate; the

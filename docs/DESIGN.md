@@ -235,7 +235,10 @@ so ordinary play and tests never pay the lazy build cost.
   (a true retrograde frontier BFS) is the next GPU optimization.
 - **True DRAM bandwidth** — re-run the profiler on a counter-enabled host to
   capture the `dram__throughput` the rented pod's locked counters couldn't.
-- **Pawn coverage** — pawns reduce symmetry to 2-fold and need promotion/capture
-  DAG edges, i.e. a separate indexer variant from the current pawnless 8-fold D4.
+- **Pawn coverage** — a CPU solver covers every pawn endgame up to 4 men, with
+  promotions and en passant, one pawn configuration at a time. The GPU version
+  (`tb_pawn_sweep_device.hpp`, `cuda/pawn_sweep.cu`) is written and its kernel code
+  passes on the host, but it has not been compiled by nvcc or run on a GPU. Still
+  to do after that: probing pawn tables from the search.
 - **UCI protocol** — so the engine can run in any chess GUI or play online; the
   current `chess play` is a simple built-in text driver.

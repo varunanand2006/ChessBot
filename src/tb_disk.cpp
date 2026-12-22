@@ -20,7 +20,8 @@ namespace {
 // int16 payload begins at offset 128 (2-byte aligned) — mmap-friendly for later.
 constexpr char     kMagic[8]  = {'C', 'H', 'E', 'S', 'S', 'T', 'B', '\0'};
 constexpr uint32_t kVersion   = 1;
-constexpr uint32_t kSchemeComb = 0;  // CombIndex layout (the only one for now)
+constexpr uint32_t kSchemeComb = 0;  // CombIndex layout
+constexpr uint32_t kSchemePawn = 1;  // PawnIndex layout
 constexpr int      kMaxExtras  = 6;
 
 struct Header {
@@ -49,15 +50,13 @@ uint64_t fnv1a(const void* data, std::size_t len) {
     return h;
 }
 
-}  // namespace
-
-bool write_table(const std::string& path, const CombIndex& idx, const Table& tbl) {
-    if (tbl.value.size() != idx.size()) {
+bool write_values(const std::string& path, uint32_t scheme, const std::vector<Piece>& extras,
+                  std::size_t index_size, const std::vector<int16_t>& value) {
+    if (value.size() != index_size) {
         std::fprintf(stderr, "write_table: value size %zu != index size %zu\n",
-                     tbl.value.size(), idx.size());
+                     value.size(), index_size);
         return false;
     }
-    const std::vector<Piece>& extras = idx.extras();
     if (extras.size() > static_cast<std::size_t>(kMaxExtras)) {
         std::fprintf(stderr, "write_table: %zu extras exceeds max %d\n", extras.size(), kMaxExtras);
         return false;
@@ -66,9 +65,9 @@ bool write_table(const std::string& path, const CombIndex& idx, const Table& tbl
     Header h{};
     std::memcpy(h.magic, kMagic, sizeof(h.magic));
     h.version      = kVersion;
-    h.scheme       = kSchemeComb;
-    h.n_entries    = idx.size();
-    h.men          = static_cast<uint32_t>(idx.men());
+    h.scheme       = scheme;
+    h.n_entries    = index_size;
+    h.men          = static_cast<uint32_t>(2 + extras.size());
     h.extras_count = static_cast<uint32_t>(extras.size());
     for (std::size_t i = 0; i < extras.size(); ++i) {
         h.extras[2 * i]     = static_cast<uint8_t>(color_index(extras[i].color));
@@ -77,16 +76,26 @@ bool write_table(const std::string& path, const CombIndex& idx, const Table& tbl
     const std::string name = material_name_canonical(extras);
     std::memcpy(h.name, name.c_str(), std::min(name.size(), sizeof(h.name) - 1));
 
-    const std::size_t n = tbl.value.size();
-    h.checksum = fnv1a(tbl.value.data(), n * sizeof(int16_t));
+    const std::size_t n = value.size();
+    h.checksum = fnv1a(value.data(), n * sizeof(int16_t));
 
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) { std::fprintf(stderr, "write_table: cannot open %s for writing\n", path.c_str()); return false; }
     const bool ok = std::fwrite(&h, sizeof(h), 1, f) == 1 &&
-                    std::fwrite(tbl.value.data(), sizeof(int16_t), n, f) == n;
+                    std::fwrite(value.data(), sizeof(int16_t), n, f) == n;
     std::fclose(f);
     if (!ok) { std::fprintf(stderr, "write_table: write failed for %s\n", path.c_str()); return false; }
     return true;
+}
+
+}  // namespace
+
+bool write_table(const std::string& path, const CombIndex& idx, const Table& tbl) {
+    return write_values(path, kSchemeComb, idx.extras(), idx.size(), tbl.value);
+}
+
+bool write_table(const std::string& path, const PawnIndex& idx, const std::vector<int16_t>& value) {
+    return write_values(path, kSchemePawn, idx.extras(), idx.size(), value);
 }
 
 std::optional<DiskTable> DiskTable::open(const std::string& path) {
@@ -109,7 +118,7 @@ std::optional<DiskTable> DiskTable::open(const std::string& path) {
         std::fclose(f);
         return std::nullopt;
     }
-    if (h.scheme != kSchemeComb) {
+    if (h.scheme != kSchemeComb && h.scheme != kSchemePawn) {
         std::fprintf(stderr, "DiskTable: %s unsupported index scheme %u\n", path.c_str(), h.scheme);
         std::fclose(f);
         return std::nullopt;
@@ -124,6 +133,11 @@ std::optional<DiskTable> DiskTable::open(const std::string& path) {
     for (uint32_t i = 0; i < h.extras_count; ++i) {
         extras[i].color = static_cast<Color>(h.extras[2 * i]);
         extras[i].type  = static_cast<PieceType>(h.extras[2 * i + 1]);
+    }
+    if (has_pawns(extras) != (h.scheme == kSchemePawn)) {
+        std::fprintf(stderr, "DiskTable: %s material does not fit its index scheme\n", path.c_str());
+        std::fclose(f);
+        return std::nullopt;
     }
 
     std::vector<int16_t> value(h.n_entries);
@@ -141,20 +155,31 @@ std::optional<DiskTable> DiskTable::open(const std::string& path) {
 
     // Rebuild the index from the stored material and confirm it agrees with the
     // stored size — a mismatch means the file's material and payload disagree.
-    CombIndex idx(extras);
-    if (idx.size() != h.n_entries) {
+    DiskTable t;
+    if (h.scheme == kSchemePawn) t.pawn_.emplace(extras);
+    else                         t.comb_.emplace(extras);
+    const std::size_t index_size = t.pawn_ ? t.pawn_->size() : t.comb_->size();
+    if (index_size != h.n_entries) {
         std::fprintf(stderr, "DiskTable: %s index size %zu != stored N %llu\n",
-                     path.c_str(), idx.size(), static_cast<unsigned long long>(h.n_entries));
+                     path.c_str(), index_size, static_cast<unsigned long long>(h.n_entries));
         return std::nullopt;
     }
 
     std::size_t nlen = 0;
     while (nlen < sizeof(h.name) && h.name[nlen] != '\0') ++nlen;
-    return DiskTable(std::move(idx), std::string(h.name, nlen), std::move(value));
+    t.name_  = std::string(h.name, nlen);
+    t.value_ = std::move(value);
+    return t;
+}
+
+bool DiskTable::decode_pos(std::size_t i, Position& pos) const {
+    if (pawn_) return pawn_->decode_pos(i, pos);
+    pos = comb_->decode_pos(i);
+    return true;
 }
 
 int16_t DiskTable::probe(const Position& pos) const {
-    const std::size_t i = index_.encode(pos);
+    const std::size_t i = pawn_ ? pawn_->encode(pos) : comb_->encode(pos);
     return i < value_.size() ? value_[i] : int16_t{0};
 }
 

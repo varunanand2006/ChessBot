@@ -49,6 +49,10 @@ struct SweepSetup {
     }
 };
 
+// A solved pawnless table (<= 4 men) in CombIndex layout. Fast: solves densely,
+// then reorders.
+std::vector<int16_t> solve_sub_comb(const std::vector<Piece>& extras);
+
 // Classify every index + solve the capture sub-tables.
 SweepSetup build_sweep_setup(const CombIndex& idx);
 

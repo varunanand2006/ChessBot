@@ -9,8 +9,6 @@
 
 namespace tb {
 
-namespace {
-
 // Comb-keyed capture-exit sub-table, built FAST: solve the sub-material with the
 // dense materialized solver (solve_sweep — its forward graph is affordable at
 // <=4 men, ~seconds) then remap the dense DTM onto comb keys.
@@ -44,8 +42,6 @@ std::vector<int16_t> solve_sub_comb(const std::vector<Piece>& rem) {
     }
     return value;
 }
-
-}  // namespace
 
 SweepSetup build_sweep_setup(const CombIndex& idx) {
     const std::vector<Piece>& extras = idx.extras();

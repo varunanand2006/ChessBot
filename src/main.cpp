@@ -12,7 +12,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -28,6 +30,8 @@
 #include "tb_disk.hpp"
 #include "tb_index.hpp"
 #include "tb_material.hpp"
+#include "tb_pawn_index.hpp"
+#include "tb_pawn_solve.hpp"
 #include "tb_probe.hpp"
 #include "tb_solve.hpp"
 #include "tb_sweep_setup.hpp"
@@ -75,19 +79,40 @@ int run_perft(int argc, char** argv, bool divide) {
 // tb::Index tools below cap at 4 men (max_extras = 2); the comb harness passes a
 // larger cap for 5-man.
 
-int run_tb(int argc, char** argv) {
-    std::vector<tb::Piece> extras;
-    std::string name;
-    if (argc < 3 || !tb::parse_material(argv[2], extras, name)) {
-        std::fprintf(stderr, "usage: chess tb <material>   e.g. Q, R, KQK, KQKR, KRKN\n");
-        return 1;
-    }
+// A solved <=4-man table with or without pawns, behind one interface.
+struct SolvedTable {
+    tb::Table table;
+    std::function<bool(std::size_t, Position&)> decode;  // false: not a legal position
+};
 
-    tb::Index idx(std::move(extras));
-    const tb::Table t = tb::solve_sweep(idx);
+// Parse argv[2] and solve it. Prints the reason and returns false if it can't.
+bool solve_named(int argc, char** argv, std::string& name, SolvedTable& out) {
+    std::vector<tb::Piece> extras;
+    if (argc < 3 || !tb::parse_material(argv[2], extras, name, /*max_extras=*/2, /*allow_pawns=*/true)) {
+        std::fprintf(stderr, "usage: chess tb|tbdump <material>   e.g. Q, KQK, KQKR, KPK, KRPK\n");
+        return false;
+    }
+    if (!tb::has_pawns(extras)) {
+        const auto idx = std::make_shared<tb::Index>(std::move(extras));
+        out.table  = tb::solve_sweep(*idx);
+        out.decode = [idx](std::size_t i, Position& pos) { pos = idx->decode(i); return true; };
+        return true;
+    }
+    const auto tables = std::make_shared<tb::MaterialTables>();
+    const tb::MaterialTables::PawnTable& pt = tables->pawn_table(extras);
+    out.table  = pt.table;
+    out.decode = [tables, &pt](std::size_t i, Position& pos) { return tb::live_position(pt.index, i, pos); };
+    return true;
+}
+
+int run_tb(int argc, char** argv) {
+    std::string name;
+    SolvedTable solved;
+    if (!solve_named(argc, argv, name, solved)) return 1;
+    const tb::Table& t = solved.table;
 
     std::printf("%-5s indices=%zu  W=%zu L=%zu D=%zu  maxWinDTM=%d plies (%d moves)\n",
-                name.c_str(), idx.size(), t.wins, t.losses, t.draws,
+                name.c_str(), t.value.size(), t.wins, t.losses, t.draws,
                 t.max_win_dtm, (t.max_win_dtm + 1) / 2);
 
     // Show a deepest-forced-mate position (the hardest win) as a concrete,
@@ -96,8 +121,9 @@ int run_tb(int argc, char** argv) {
         std::size_t deepest = 0;
         for (std::size_t i = 0; i < t.value.size(); ++i)
             if (t.value[i] > 0 && tb::win_dtm(t.value[i]) == t.max_win_dtm) { deepest = i; break; }
-        std::printf("deepest win (%d-ply mate): %s\n",
-                    t.max_win_dtm, to_fen(idx.decode(deepest)).c_str());
+        Position pos;
+        solved.decode(deepest, pos);
+        std::printf("deepest win (%d-ply mate): %s\n", t.max_win_dtm, to_fen(pos).c_str());
     }
     return 0;
 }
@@ -107,17 +133,13 @@ int run_tb(int argc, char** argv) {
 // wins (delivers mate), -ve if it is being mated, 0 for a draw — the same
 // convention the Lichess/Gaviota API uses, so a verifier can compare directly.
 int run_tbdump(int argc, char** argv) {
-    std::vector<tb::Piece> extras;
     std::string name;
-    if (argc < 3 || !tb::parse_material(argv[2], extras, name)) {
-        std::fprintf(stderr, "usage: chess tbdump <material> [N]\n");
-        return 1;
-    }
+    SolvedTable solved;
+    if (!solve_named(argc, argv, name, solved)) return 1;
     const int n = (argc >= 4) ? std::atoi(argv[3]) : 32;
 
-    tb::Index idx(std::move(extras));
-    const tb::Table t = tb::solve_sweep(idx);
-    const std::size_t N = idx.size();
+    const tb::Table& t = solved.table;
+    const std::size_t N = t.value.size();
     if (N == 0 || n <= 0) return 0;
 
     // Sample indices spread across the table, plus the two hardest positions
@@ -134,11 +156,14 @@ int run_tbdump(int argc, char** argv) {
     if (best_win  >= 0) picks.push_back(deepest_win);
     if (best_loss >= 0) picks.push_back(deepest_loss);
 
-    for (const std::size_t i : picks) {
+    for (std::size_t i : picks) {
+        // Pawn tables contain unused slots: step to the next real position.
+        Position pos;
+        while (!solved.decode(i, pos)) i = (i + 1) % N;
         const int16_t v = t.value[i];
         const char* cat = (v > 0) ? "win" : (v < 0) ? "loss" : "draw";
         const int signed_dtm = (v > 0) ? tb::win_dtm(v) : (v < 0) ? -tb::loss_dtm(v) : 0;
-        std::printf("%s,%s,%d\n", to_fen(idx.decode(i)).c_str(), cat, signed_dtm);
+        std::printf("%s,%s,%d\n", to_fen(pos).c_str(), cat, signed_dtm);
     }
     return 0;
 }
@@ -208,13 +233,7 @@ int run_tbload(int argc, char** argv) {
     // queen side, which the canonical name puts on Black. The side to move is
     // only decoded for a candidate that would beat that side's current best, so
     // the scan stays cheap.
-    const tb::CombIndex& ci = tbl->index();
-    auto stm_of = [&](std::size_t i) {
-        int sq[tb::CombIndex::kMaxMen];
-        Color stm;
-        ci.decode(i, sq, &stm);
-        return stm == Color::White ? 0 : 1;
-    };
+    auto stm_of = [](std::size_t i) { return static_cast<int>(i & 1); };  // both index layouts
     std::size_t best_i[2] = {0, 0};
     int best[2] = {-1, -1};
     for (std::size_t i = 0; i < value.size(); ++i) {
@@ -226,10 +245,10 @@ int run_tbload(int argc, char** argv) {
         if (dtm > best[s]) { best[s] = dtm; best_i[s] = i; }
     }
     for (int s = 0; s < 2; ++s)
-        if (best[s] >= 0)
+        if (Position pos; best[s] >= 0 && tbl->decode_pos(best_i[s], pos))
             std::printf("deepest win, %s to move (%s mates in %d): %s\n",
                         s == 0 ? "White" : "Black", s == 0 ? "White" : "Black",
-                        (best[s] + 1) / 2, to_fen(ci.decode_pos(best_i[s])).c_str());
+                        (best[s] + 1) / 2, to_fen(pos).c_str());
 
     if (argc >= 4) {
         Position pos;
@@ -622,7 +641,7 @@ int main(int argc, char** argv) {
     std::printf("usage:\n");
     std::printf("  chess perft  <depth> [FEN...]\n");
     std::printf("  chess divide <depth> [FEN...]\n");
-    std::printf("  chess tb     <material>   e.g. Q, R, KQK, KQKR, KRKN\n");
+    std::printf("  chess tb     <material>   e.g. Q, KQK, KQKR, KPK, KRPK\n");
     std::printf("  chess tbdump <material> [N]        sample positions as CSV (fen,cat,dtm)\n");
     std::printf("  chess tbsave <material> <path>     solve + persist a table to disk (.tb)\n");
     std::printf("  chess tbload <path> [FEN...]       load a .tb, print deepest-mate FENs; probe a FEN if given\n");

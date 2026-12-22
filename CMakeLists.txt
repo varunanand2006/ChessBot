@@ -108,6 +108,9 @@ add_library(chess_engine STATIC
         src/tb_index.cpp
         src/tb_king_table.cpp
         src/tb_comb_index.cpp
+        src/tb_pawn_index.cpp
+        src/tb_pawn_solve.cpp
+        src/tb_pawn_sweep_setup.cpp
         src/tb_solve.cpp
         src/tb_solve_comb.cpp
         src/tb_sweep_setup.cpp

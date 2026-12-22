@@ -58,10 +58,27 @@ ctest --test-dir build
 # Dump sample TB positions as CSV (fen,category,signed_dtm) for verification
 ./build/chess.exe tbdump KQKR 25
 
+# Pawns work in tb and tbdump, up to 4 men (KPKP takes ~2 minutes)
+./build/chess.exe tb KPK
+
 # Load a saved .tb (e.g. a GPU-generated 5-man table): stats + deepest-mate FENs
 # (the deepest win for each side to move), plus a probe if a FEN is given
 ./build/chess.exe tbload tables/KBNKN.tb
 ./build/chess.exe tbload tables/KBNKN.tb "<FEN>"
+```
+
+## Pawn endgames on the GPU (needs CUDA)
+
+```bash
+cmake --build build --target cuda_sweep_check cuda_pawn_sweep
+
+# Self-check: KPK on the GPU must equal the CPU solver
+./build/cuda/cuda_pawn_sweep KPK
+
+# KRPKR reads its four 5-man promotion tables from CHESS_TB_DIR. Make each one:
+CHESS_TB_OUT=tables/KRRKR.tb ./build/cuda/cuda_sweep_check KRRKR   # also KQRKR KRBKR KRNKR
+CHESS_TB_DIR=tables CHESS_TB_OUT=tables/KRPKR.tb ./build/cuda/cuda_pawn_sweep KRPKR
+python python/verify_tablebase.py --csv KRPKR_dump.csv
 ```
 
 ## Tablebase tests

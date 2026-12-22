@@ -86,3 +86,14 @@ set_target_properties(cuda_sweep_check PROPERTIES
         CUDA_STANDARD_REQUIRED ON)
 # KRK is the fast default for ctest; KQKR is run explicitly on the box.
 add_test(NAME cuda_sweep_check COMMAND cuda_sweep_check KRK)
+
+# --- Pawn endgames: slice-by-slice solve ------------------------------------
+# KPK by default (checked against the CPU solver); KRPKR is the 5-man target and
+# needs CHESS_TB_DIR (see pawn_sweep.cu).
+add_executable(cuda_pawn_sweep pawn_sweep.cu)
+target_include_directories(cuda_pawn_sweep PRIVATE ${CMAKE_SOURCE_DIR}/include)
+target_link_libraries(cuda_pawn_sweep PRIVATE chess_engine)
+set_target_properties(cuda_pawn_sweep PROPERTIES
+        CUDA_STANDARD 20
+        CUDA_STANDARD_REQUIRED ON)
+add_test(NAME cuda_pawn_sweep COMMAND cuda_pawn_sweep KPK)

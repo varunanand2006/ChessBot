@@ -9,7 +9,8 @@
 // `max_extras` caps how many non-king pieces the caller's indexer can handle:
 //   * the dense tb::Index tops out at 4 men  -> pass 2,
 //   * the combinatorial CombIndex handles 5+ -> pass up to 6.
-// Identical pieces ("KRRK", "KBBKN") are allowed.
+// Identical pieces ("KRRK", "KBBKN") are allowed. Pawns ("KPK") are accepted only
+// when the caller passes allow_pawns: the pawnless indexers would number them wrongly.
 
 #pragma once
 
@@ -29,6 +30,7 @@ inline bool letter_to_type(char c, PieceType& pt) {
         case 'R': pt = PieceType::Rook;   return true;
         case 'B': pt = PieceType::Bishop; return true;
         case 'N': pt = PieceType::Knight; return true;
+        case 'P': pt = PieceType::Pawn;   return true;
         default: return false;
     }
 }
@@ -39,6 +41,7 @@ inline const char* type_letter(PieceType pt) {
         case PieceType::Rook:   return "R";
         case PieceType::Bishop: return "B";
         case PieceType::Knight: return "N";
+        case PieceType::Pawn:   return "P";
         default:                return "?";
     }
 }
@@ -47,8 +50,10 @@ inline const char* type_letter(PieceType pt) {
 // print a reason to stderr) if the string is malformed or exceeds `max_extras`.
 // Kings are implicit and never in `extras`.
 inline bool parse_material(const char* s, std::vector<Piece>& extras,
-                           std::string& name, int max_extras = 2) {
+                           std::string& name, int max_extras = 2,
+                           bool allow_pawns = false) {
     if (!s || s[0] == '\0') return false;
+    if (!allow_pawns && std::string(s).find_first_of("Pp") != std::string::npos) return false;
 
     // Legacy single-letter KXK (a single White piece).
     if (s[1] == '\0') {
@@ -86,7 +91,7 @@ inline bool parse_material(const char* s, std::vector<Piece>& extras,
 }
 
 // Canonical material name, independent of the order `extras` was built in: each
-// side's pieces are sorted Q,R,B,N (descending type value). So the same material
+// side's pieces are sorted Q,R,B,N,P (descending type value). So the same material
 // always maps to the same string (e.g. "KQRKR"), which is used as the on-disk
 // `.tb` filename — the writer and the probe must agree on it.
 inline std::string material_name_canonical(const std::vector<Piece>& extras) {

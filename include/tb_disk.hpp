@@ -5,12 +5,12 @@
 // written to a `.tb` file and loaded back into something the engine can probe,
 // so a 5-man table generated once (on the GPU) is reusable without regenerating.
 //
-// The format targets tb::CombIndex — the same arithmetic index the GPU solve
-// uses — because those are the expensive tables worth persisting. The dense
-// tb::Index tops out at 4 men and rebuilds in seconds, so it isn't a target.
+// Two layouts, told apart by the header's `scheme`: tb::CombIndex (pawnless) and
+// tb::PawnIndex (with pawns), the indexes the GPU solves use. The dense tb::Index
+// tops out at 4 men and rebuilds in seconds, so it isn't a target.
 //
 // A table is fully described by (extras, N, value[]): the extra-piece list
-// reconstructs the CombIndex on load (radices are functions of the material), N
+// reconstructs the index on load (radices are functions of the material), N
 // is its size, and value[] is the int16 mate-score array (tb_solve.hpp scale).
 // So the file is a small self-describing header + the raw int16 payload.
 //
@@ -29,6 +29,7 @@
 #include "position.hpp"
 #include "tb_comb_index.hpp"
 #include "tb_index.hpp"   // tb::Piece
+#include "tb_pawn_index.hpp"
 #include "tb_solve.hpp"   // tb::Table
 
 namespace tb {
@@ -36,34 +37,41 @@ namespace tb {
 // Write `tbl` (a CombIndex-aligned solved table) for material `idx` to `path`.
 // Returns false (and prints a reason to stderr) on a size mismatch or I/O error.
 bool write_table(const std::string& path, const CombIndex& idx, const Table& tbl);
+bool write_table(const std::string& path, const PawnIndex& idx, const std::vector<int16_t>& value);
 
-// A loaded table: the value payload plus a CombIndex rebuilt from the stored
+// A loaded table: the value payload plus the index rebuilt from the stored
 // material, so it can turn a Position into an exact result. Move-only (holds the
 // index + a large value buffer); constructed only via open().
 class DiskTable {
 public:
     // Load + validate `path` (magic, version, checksum, and that the rebuilt
-    // CombIndex size matches the stored N). Returns nullopt on any failure.
+    // index size matches the stored N). Returns nullopt on any failure.
     static std::optional<DiskTable> open(const std::string& path);
 
     std::size_t               size()   const { return value_.size(); }
-    const std::vector<Piece>& extras() const { return index_.extras(); }
+    const std::vector<Piece>& extras() const { return pawn_ ? pawn_->extras() : comb_->extras(); }
     const std::string&        name()   const { return name_; }
-    const CombIndex&          index()  const { return index_; }
 
     int16_t value_at(std::size_t i) const { return value_[i]; }
 
+    // Position at index i. False if a pawn table does not use that index.
+    bool decode_pos(std::size_t i, Position& pos) const;
+
+    // Hand over the values without copying them; the table is empty afterwards.
+    std::vector<int16_t> take_values() { return std::move(value_); }
+
     // Exact result for `pos` (side-to-move relative, tb_solve.hpp scale). The
-    // caller guarantees `pos` is this material with a legal king pair.
+    // caller guarantees `pos` is this material with a legal king pair. En passant
+    // is not included: it needs other tables (see MaterialTables::value).
     int16_t probe(const Position& pos) const;
 
 private:
-    DiskTable(CombIndex idx, std::string name, std::vector<int16_t> value)
-        : index_(std::move(idx)), name_(std::move(name)), value_(std::move(value)) {}
+    DiskTable() = default;
 
-    CombIndex            index_;
-    std::string          name_;
-    std::vector<int16_t> value_;
+    std::optional<CombIndex> comb_;  // exactly one of these two is set
+    std::optional<PawnIndex> pawn_;
+    std::string              name_;
+    std::vector<int16_t>     value_;
 };
 
 }  // namespace tb
