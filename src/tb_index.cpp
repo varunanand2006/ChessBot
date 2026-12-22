@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 #include "attacks.hpp"
 #include "bitboard.hpp"
@@ -59,9 +60,17 @@ bool Index::legal(const std::vector<Piece>& extras, const int* squares, Color st
 uint32_t Index::canonical_spatial(const int* squares) const {
     uint32_t best = 0xFFFFFFFFu;
     for (int g = 0; g < 8; ++g) {
+        int t[4];
+        for (int i = 0; i < men_; ++i) t[i] = transform_square(g, squares[i]);
+        // Identical pieces are interchangeable: put each group's squares in
+        // ascending order. Must happen AFTER the transform, which can reorder them.
+        if (has_repeats_)
+            for (std::size_t a = 0; a < extras_.size(); ++a)
+                for (std::size_t b = a + 1; b < extras_.size(); ++b)
+                    if (same_piece(extras_[a], extras_[b]) && t[2 + a] > t[2 + b])
+                        std::swap(t[2 + a], t[2 + b]);
         uint32_t code = 0;
-        for (int i = 0; i < men_; ++i)
-            code = code * 64u + static_cast<uint32_t>(transform_square(g, squares[i]));
+        for (int i = 0; i < men_; ++i) code = code * 64u + static_cast<uint32_t>(t[i]);
         if (code < best) best = code;
     }
     return best;
@@ -75,6 +84,8 @@ Index::Index(std::vector<Piece> extras) : extras_(std::move(extras)) {
         std::fprintf(stderr, "tb::Index: %d men unsupported (direct table too large)\n", men_);
         std::abort();
     }
+
+    for (std::size_t e = 0; e < extras_.size(); ++e) has_repeats_ |= is_repeat(extras_, e);
 
     slider::init();  // legality checks for sliders need the magic tables
 
@@ -148,8 +159,12 @@ std::size_t Index::encode(const Position& pos) const {
     sq[0] = sq_index(lsb(pos.by_type[type_index(PieceType::King)] & pos.by_color[color_index(Color::White)]));
     sq[1] = sq_index(lsb(pos.by_type[type_index(PieceType::King)] & pos.by_color[color_index(Color::Black)]));
     for (std::size_t e = 0; e < extras_.size(); ++e) {
-        sq[2 + e] = sq_index(lsb(pos.by_type[type_index(extras_[e].type)] &
-                                 pos.by_color[color_index(extras_[e].color)]));
+        Bitboard bb = pos.by_type[type_index(extras_[e].type)] &
+                      pos.by_color[color_index(extras_[e].color)];
+        // Identical pieces share a bitboard: skip squares already assigned.
+        for (std::size_t k = 0; k < e; ++k)
+            if (same_piece(extras_[k], extras_[e])) bb &= ~square_bb(static_cast<Square>(sq[2 + k]));
+        sq[2 + e] = sq_index(lsb(bb));
     }
     return encode_squares(sq, pos.side_to_move);
 }

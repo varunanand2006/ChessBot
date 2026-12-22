@@ -171,7 +171,8 @@ material) is skipped at 5-man in favour of the bit-exact ≤4-man device gates (
 kernels) + an external sample oracle; capture sub-tables build in seconds via
 `solve_sub_comb` (dense solve + comb-key remap). Full per-material table:
 PROFILING.md. Next: persist a GPU 5-man to disk + a `tb_probe` loader so the engine
-can actually use it; identical-piece materials need count-based capture detection.
+can actually use it; identical-piece materials are supported in
+`sweep_update` (count-based capture detection, host-gated) but not yet run on a GPU.
 
 ---
 

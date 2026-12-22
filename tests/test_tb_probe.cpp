@@ -4,7 +4,7 @@
 //   B. With probing on, the search returns an exact result and PRUNES: an
 //      endgame search visits far fewer nodes than the heuristic-only search,
 //      while still choosing a winning move.
-// Only 3-man tables are used so the tables build near-instantly (fast tier).
+// Mostly 3-man tables, which build near-instantly, plus one 4-man (KRRK).
 
 #include <cstdio>
 
@@ -42,6 +42,10 @@ int main() {
     expect_wdl("4k3/8/8/8/8/8/8/3RK3 w - - 0 1", +1, "KRK, strong side to move");
     expect_wdl("4k3/8/8/8/8/8/8/2B1K3 w - - 0 1", 0, "KBK, draw (insufficient)");
     expect_wdl("4k3/8/8/8/8/8/8/4K3 w - - 0 1",   0, "KK, draw");
+
+    // Identical pieces (builds the 4-man table, ~seconds).
+    expect_wdl("4k3/8/8/8/8/8/8/R3K2R w - - 0 1", +1, "KRRK, strong side to move");
+    expect_wdl("8/8/8/8/8/2k5/1R6/K6R b - - 0 1", -1, "KRRK, lone king to move");
 
     // Unsupported material (a pawn) must decline so the search uses the heuristic.
     {

@@ -54,8 +54,7 @@ Table solve_bfs(const Index& idx);
 // of GB) at 5 men, whereas this stores nothing per edge. It is also the
 // single-thread CPU baseline the CUDA sweep will be measured against.
 //
-// Distinct-piece materials only (capture-exit detection identifies the removed
-// piece by which (color,type) bitboard emptied). Capture-exit boundary values
+// Identical pieces are fine (see captured_extra). Capture-exit boundary values
 // come from the sub-materials, solved by the dense solve_sweep (they are 4-man
 // or smaller, so materializing their graph is fine).
 Table solve_sweep_comb(const CombIndex& idx);

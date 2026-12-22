@@ -64,6 +64,7 @@ void test_piece(PieceType wp, const char* name, bool expect_wins) {
 int main(int argc, char** argv) {
     slider::init();
     const bool slow = (argc >= 2 && std::strcmp(argv[1], "slow") == 0);
+    const bool dup  = (argc >= 2 && std::strcmp(argv[1], "dup") == 0);
 
     test_piece(PieceType::Queen,  "KQK", /*expect_wins=*/true);
     test_piece(PieceType::Rook,   "KRK", /*expect_wins=*/true);
@@ -82,6 +83,24 @@ int main(int argc, char** argv) {
         // Sub-table exits must actually be reachable/used: a pure-draw result
         // would mean the DAG probe collapsed to the old capture=draw behavior.
         if (t.draws == t.value.size()) fail("KQKR: all draws (DAG probe not engaged)");
+    }
+
+    if (dup) {
+        // Identical pieces: capturing one leaves its twin on the board, so the
+        // capture must land in KRK / KBK / KNK and not be read as a quiet move.
+        std::printf("--- identical pieces (4-man) ---\n");
+        using PT = PieceType;
+        const Color W = Color::White;
+        const tb::Table rr = check_agree(tb::Index({{W, PT::Rook},   {W, PT::Rook}}),   "KRRK");
+        const tb::Table bb = check_agree(tb::Index({{W, PT::Bishop}, {W, PT::Bishop}}), "KBBK");
+        const tb::Table nn = check_agree(tb::Index({{W, PT::Knight}, {W, PT::Knight}}), "KNNK");
+        // Theory: two rooks and two bishops force mate; two knights cannot, so
+        // KNNK wins exist only as immediate mates (mate-in-1).
+        if (rr.wins == 0) fail("KRRK: expected wins");
+        if (bb.wins == 0) fail("KBBK: expected wins");
+        if (nn.max_win_dtm > 1) fail("KNNK: forced win deeper than mate-in-1");
+        // Bishops on the same colour cannot mate, so KBBK must also have draws.
+        if (bb.draws == 0) fail("KBBK: expected draws");
     }
 
     if (g_failures == 0) {

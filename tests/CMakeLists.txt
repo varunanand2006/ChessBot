@@ -85,6 +85,8 @@ set_tests_properties(tb_comb_index_slow PROPERTIES TIMEOUT 300 LABELS deep)
 add_executable(test_tb_sweep_device test_tb_sweep_device.cpp)
 target_link_libraries(test_tb_sweep_device PRIVATE chess_engine chess_project_options)
 add_test(NAME tb_sweep_device COMMAND test_tb_sweep_device)
+add_test(NAME tb_sweep_device_dup COMMAND test_tb_sweep_device dup)
+set_tests_properties(tb_sweep_device_dup PROPERTIES TIMEOUT 300 LABELS deep)
 
 # Phase 3 / Step 2: the DEVICE-shaped move generator (movegen_dev::generate_legal
 # over Position + slider::DeviceSliders, movegen_device.hpp) must match
@@ -118,6 +120,8 @@ set_tests_properties(tb_comb_index_device_slow PROPERTIES TIMEOUT 300 LABELS dee
 add_executable(test_tb_comb_solve test_tb_comb_solve.cpp)
 target_link_libraries(test_tb_comb_solve PRIVATE chess_engine chess_project_options)
 add_test(NAME tb_comb_solve COMMAND test_tb_comb_solve)
+add_test(NAME tb_comb_solve_dup COMMAND test_tb_comb_solve dup)
+set_tests_properties(tb_comb_solve_dup PROPERTIES TIMEOUT 600 LABELS deep)
 
 # Persistence: a solved CombIndex table written to disk round-trips bit-exact and
 # probes correctly on reload; corruption is rejected. Fast (3-man KRK/KQK).
@@ -131,7 +135,8 @@ add_executable(test_tb_index test_tb_index.cpp)
 target_link_libraries(test_tb_index PRIVATE chess_engine chess_project_options)
 add_test(NAME tb_index COMMAND test_tb_index)
 add_test(NAME tb_index_4man COMMAND test_tb_index slow)
-set_tests_properties(tb_index_4man PROPERTIES TIMEOUT 300 LABELS deep)
+add_test(NAME tb_index_dup COMMAND test_tb_index dup)
+set_tests_properties(tb_index_4man tb_index_dup PROPERTIES TIMEOUT 300 LABELS deep)
 
 # Phase 2 / Step 2.2: retrograde DTM solver — two solvers must agree.
 # Fast tier = 3-man; slow tier adds the first 4-man material-DAG table (KQKR).
@@ -139,4 +144,5 @@ add_executable(test_tb_solve test_tb_solve.cpp)
 target_link_libraries(test_tb_solve PRIVATE chess_engine chess_project_options)
 add_test(NAME tb_solve COMMAND test_tb_solve)
 add_test(NAME tb_solve_4man COMMAND test_tb_solve slow)
-set_tests_properties(tb_solve_4man PROPERTIES TIMEOUT 300 LABELS deep)
+add_test(NAME tb_solve_dup COMMAND test_tb_solve dup)
+set_tests_properties(tb_solve_4man tb_solve_dup PROPERTIES TIMEOUT 300 LABELS deep)

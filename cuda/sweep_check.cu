@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     // this harness must too.
     slider::init();
 
-    // Material: KQKR by default. Any distinct-piece pawnless material the
+    // Material: KQKR by default. Any pawnless material the
     // combinatorial indexer handles — KRK/KQK (smoke), KQKR (the 4-man gate),
     // KQRKR/KQRKN/... (5-man). Parsed by the shared tb::parse_material with the
     // 6-extra comb cap. argv[2] optionally sets the sample count for the 5-man

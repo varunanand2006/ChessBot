@@ -9,9 +9,9 @@
 // converts it to its own White-relative mate-score scale — this module stays
 // independent of the search's scoring constants.
 //
-// Supported materials mirror tb::Index: pawnless, <= 4 men, distinct (color,
-// type) extras. Anything else (pawns, 5+ men, identical pieces) returns
-// found=false and the search falls back to the heuristic eval.
+// Supported materials mirror tb::Index: pawnless, <= 4 men, identical pieces
+// included; 5+ men only if a persisted table exists. Anything else (e.g. pawns)
+// returns found=false and the search falls back to the heuristic eval.
 //
 // Tables are built lazily and cached by material on first probe. Building a
 // 4-man table (e.g. KQKR ~2.5M positions) takes seconds; every probe after is

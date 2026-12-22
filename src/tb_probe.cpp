@@ -37,9 +37,8 @@ std::unordered_set<std::string>                            g_disk_absent;
 constexpr std::size_t kMaxProbeExtras = 5;
 
 // Decompose a position into its extra-piece list. Returns false — "unsupported,
-// use the heuristic" — for pawns or duplicate (color,type) pieces (identical
-// pieces need count-based capture handling no solver has yet). `extras` empty on
-// success means bare KK.
+// use the heuristic" — for pawns or too many pieces. `extras` empty on success
+// means bare KK.
 bool extract_material(const Position& pos, std::vector<Piece>& extras) {
     if (pos.by_type[type_index(PieceType::Pawn)]) return false;  // pawns unsupported
 
@@ -50,15 +49,17 @@ bool extract_material(const Position& pos, std::vector<Piece>& extras) {
     for (int t = type_index(PieceType::Knight); t <= type_index(PieceType::Queen); ++t)
         for (int c = 0; c < 2; ++c) {
             const int cnt = popcount(pos.by_type[t] & pos.by_color[c]);
-            if (cnt == 0) continue;
-            if (cnt > 1) return false;  // identical pieces (e.g. KRRK) unsupported
-            extras.push_back({static_cast<Color>(c), static_cast<PieceType>(t)});
+            // Bail before filling `extras`: this runs at every search node, and a
+            // middlegame position would otherwise push ~14 entries to be rejected.
+            if (extras.size() + static_cast<std::size_t>(cnt) > kMaxProbeExtras) return false;
+            for (int k = 0; k < cnt; ++k)
+                extras.push_back({static_cast<Color>(c), static_cast<PieceType>(t)});
         }
 
-    return extras.size() <= kMaxProbeExtras;
+    return true;
 }
 
-// A collision-free key for a canonical extras list (<=2 entries, each a distinct
+// A collision-free key for a canonical extras list (<=2 entries, each a
 // color/type in 0..11). Base-16 digits, +1 so leading entries never vanish.
 uint64_t material_key(const std::vector<Piece>& extras) {
     uint64_t k = 0;

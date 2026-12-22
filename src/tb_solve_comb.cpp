@@ -5,12 +5,11 @@
 
 #include "tb_solve.hpp"
 
-#include <cstdio>
-#include <cstdlib>
 #include <optional>
 
 #include "movegen.hpp"
 #include "position.hpp"
+#include "tb_capture.hpp"
 #include "tb_index.hpp"
 
 namespace tb {
@@ -33,15 +32,7 @@ enum : uint8_t { ST_ILLEGAL = 0, ST_SOLVE = 1, ST_MATE = 2, ST_STALE = 3 };
 
 Table solve_sweep_comb(const CombIndex& idx) {
     const std::vector<Piece>& extras = idx.extras();
-
-    // Distinct (color,type) required: capture detection below identifies the
-    // removed piece by a bitboard going empty, which is ambiguous for duplicates.
-    for (std::size_t a = 0; a < extras.size(); ++a)
-        for (std::size_t b = a + 1; b < extras.size(); ++b)
-            if (extras[a].color == extras[b].color && extras[a].type == extras[b].type) {
-                std::fprintf(stderr, "solve_sweep_comb: duplicate pieces unsupported\n");
-                std::abort();
-            }
+    const std::vector<int>    counts = piece_counts(extras);
 
     // Build capture-exit sub-tables (dense, via the materialized solver — they
     // are <=4-man so their graphs are affordable).
@@ -50,6 +41,10 @@ Table solve_sweep_comb(const CombIndex& idx) {
     for (int e = 0; e < static_cast<int>(extras.size()); ++e) {
         Sub s;
         s.removed = e;
+        // An identical earlier extra already built this sub-table, and
+        // captured_extra always reports that earlier slot. Keep an empty entry so
+        // subs stays indexed by slot.
+        if (is_repeat(extras, static_cast<std::size_t>(e))) { subs.push_back(std::move(s)); continue; }
         std::vector<Piece> rem;
         for (int k = 0; k < static_cast<int>(extras.size()); ++k)
             if (k != e) rem.push_back(extras[static_cast<std::size_t>(k)]);
@@ -106,12 +101,7 @@ Table solve_sweep_comb(const CombIndex& idx) {
                 StateInfo st;
                 make_move(pos, m, st);
 
-                int captured = -1;
-                for (std::size_t e = 0; e < extras.size(); ++e) {
-                    const Bitboard bb = pos.by_type[type_index(extras[e].type)] &
-                                        pos.by_color[color_index(extras[e].color)];
-                    if (bb == 0) { captured = static_cast<int>(e); break; }
-                }
+                const int captured = captured_extra(pos, extras, counts);
 
                 int child;
                 if (captured < 0) {

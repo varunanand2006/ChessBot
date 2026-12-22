@@ -226,9 +226,10 @@ so ordinary play and tests never pay the lazy build cost.
 - **Persist + probe a GPU-generated 5-man table** — the tables are currently
   generated, verified, then freed. A disk format plus a probe loader would wire a
   GPU-generated 5-man table into the engine's search.
-- **Identical-piece 5-man** (KRR vs K, KBB vs KN, …) — the CombIndex already
-  indexes duplicate pieces; the solver's "which bitboard emptied" capture
-  detection needs a count-based variant for duplicate groups.
+- **Identical-piece 5-man** (KRR vs K, KBB vs KN, …) — the solvers now support
+  them: a capture is a piece group holding fewer pieces than the material says.
+  Verified on the CPU at 4-man and on two 5-man (KQQQK, KQQKN). The other 30 still have
+  to be generated, and the updated kernel has not been run on a GPU yet.
 - **Frontier work-list** — the current sweep recomputes all live nodes every pass
   even after they settle. Re-processing only nodes whose predecessors changed
   (a true retrograde frontier BFS) is the next GPU optimization.

@@ -4,15 +4,15 @@
 // legal moves, and takes best = max over moves of age(-child), looking child
 // values up in the same-material value array or in a capture-exit sub-table.
 //
-// Faithful to the CPU oracle, with three deliberate, gate-verified choices:
+// Faithful to the CPU oracle, with two deliberate, gate-verified choices:
 //   1. Sub-tables use the CombIndex layout (comb_encode), not the dense Index.
 //      DTM is position-intrinsic and comb==dense is proven (test_tb_comb_solve),
 //      so this returns identical child values without porting the dense indexer.
 //   2. The driver iterates Jacobi (ping-pong buffers) rather than the CPU's
 //      in-place Gauss-Seidel. Both converge to the same unique DTM fixpoint; only
 //      the pass COUNT differs, and the gate compares the fixpoint.
-//   3. Distinct pieces only (like solve_sweep_comb): capture detection is "which
-//      (color,type) bitboard emptied", ambiguous for duplicates.
+// Captures are detected by a group's bitboard holding fewer than G.count pieces,
+// which covers identical pieces (KRRK) as well as distinct ones.
 //
 // Because it is CH_HD, test_tb_sweep_device runs the whole sweep on the HOST with
 // these functions and diffs the fixpoint against solve_sweep_comb — a local
@@ -71,9 +71,10 @@ CH_HD inline Position sweep_make_position(const int* squares, Color stm,
     return p;
 }
 
-// Encode a Position of `mat`'s material into its comb index (distinct pieces:
-// each group is one piece, its square is the single set bit of its bitboard).
-// Mirrors CombIndex::encode(Position) for the distinct case.
+// Encode a Position of `mat`'s material into its comb index: each group's squares
+// are the set bits of its bitboard, peeled low to high. Mirrors
+// CombIndex::encode(Position). For a single-piece group the loop runs once.
+// Precondition: every group's bitboard holds exactly G.count pieces.
 CH_HD inline uint64_t sweep_encode_position(const Position& p,
                                             const DeviceKingTable& kt,
                                             const DeviceMaterial& mat) {
@@ -81,8 +82,9 @@ CH_HD inline uint64_t sweep_encode_position(const Position& p,
     sq[0] = ctz_dev(p.by_type[type_index(PieceType::King)] & p.by_color[color_index(Color::White)]);
     sq[1] = ctz_dev(p.by_type[type_index(PieceType::King)] & p.by_color[color_index(Color::Black)]);
     for (int g = 0; g < mat.num_groups; ++g) {
-        const DeviceGroup& G = mat.groups[g];  // count==1 (distinct pieces)
-        sq[2 + G.slots[0]] = ctz_dev(p.by_type[G.type] & p.by_color[G.color]);
+        const DeviceGroup& G = mat.groups[g];
+        Bitboard bb = p.by_type[G.type] & p.by_color[G.color];
+        for (int j = 0; j < G.count; ++j, bb &= bb - 1) sq[2 + G.slots[j]] = ctz_dev(bb);
     }
     return comb_encode(sq, (p.side_to_move == Color::Black) ? 1 : 0, kt, mat);
 }
@@ -131,11 +133,17 @@ CH_HD inline int16_t sweep_update(uint64_t i, const int16_t* __restrict__ v_old,
         movegen_dev::make_move(pos, m, st);
 
         if (!movegen_dev::is_attacked(pos, movegen_dev::king_square(pos, us), them, S)) {
-            // Legal move. Which group's piece did it capture (bitboard emptied)?
+            // Legal move. Which group did it capture from? The one now holding
+            // fewer than G.count pieces. popcount is a single POPC instruction
+            // (two for 64 bits) versus the old compare-with-zero, so the cost
+            // should be small next to movegen — re-time KQKR on-box to confirm.
             int captured = -1;
             for (int g = 0; g < mat.num_groups; ++g) {
                 const DeviceGroup& G = mat.groups[g];
-                if ((pos.by_type[G.type] & pos.by_color[G.color]) == 0) { captured = g; break; }
+                if (dev_popcount(pos.by_type[G.type] & pos.by_color[G.color]) < G.count) {
+                    captured = g;
+                    break;
+                }
             }
 
             int child;

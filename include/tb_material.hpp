@@ -9,10 +9,7 @@
 // `max_extras` caps how many non-king pieces the caller's indexer can handle:
 //   * the dense tb::Index tops out at 4 men  -> pass 2,
 //   * the combinatorial CombIndex handles 5+ -> pass up to 6.
-// Distinct (color,type) is still required here because both current SOLVERS
-// detect a capture by which (color,type) bitboard emptied (ambiguous for
-// duplicates); the CombIndex itself can index duplicates, but nothing solves
-// them yet, so the parser rejects them rather than produce an unsolvable table.
+// Identical pieces ("KRRK", "KBBKN") are allowed.
 
 #pragma once
 
@@ -47,8 +44,8 @@ inline const char* type_letter(PieceType pt) {
 }
 
 // Parse `s` into the extra-piece list + canonical name. Returns false (and may
-// print a reason to stderr) if the string is malformed, exceeds `max_extras`, or
-// names identical pieces. Kings are implicit and never in `extras`.
+// print a reason to stderr) if the string is malformed or exceeds `max_extras`.
+// Kings are implicit and never in `extras`.
 inline bool parse_material(const char* s, std::vector<Piece>& extras,
                            std::string& name, int max_extras = 2) {
     if (!s || s[0] == '\0') return false;
@@ -80,13 +77,6 @@ inline bool parse_material(const char* s, std::vector<Piece>& extras,
         extras.push_back({Color::Black, pt});
     }
     if (extras.empty() || static_cast<int>(extras.size()) > max_extras) return false;
-
-    // Distinct (color,type) required: identical pieces need a count-based capture
-    // detection no solver has yet.
-    for (std::size_t a = 0; a < extras.size(); ++a)
-        for (std::size_t b = a + 1; b < extras.size(); ++b)
-            if (extras[a].color == extras[b].color && extras[a].type == extras[b].type)
-                return false;
 
     name = "K";
     for (const Piece& p : extras) if (p.color == Color::White) name += type_letter(p.type);

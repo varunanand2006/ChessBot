@@ -6,6 +6,7 @@
 
 #include "movegen.hpp"
 #include "position.hpp"
+#include "tb_capture.hpp"
 
 namespace tb {
 
@@ -47,6 +48,7 @@ struct Graph {
 Graph build_graph(const Index& idx, const std::vector<SubTable>& subs) {
     const std::size_t N = idx.size();
     const std::vector<Piece>& extras = idx.extras();
+    const std::vector<int>    counts = piece_counts(extras);
 
     Graph g;
     g.start.resize(N + 1);
@@ -68,15 +70,8 @@ Graph build_graph(const Index& idx, const std::vector<SubTable>& subs) {
             StateInfo st;
             make_move(pos, m, st);
 
-            // A capture removes exactly one extra (kings are never captured), so
-            // detect which extra's (color,type) bitboard went empty. Distinct
-            // (color,type) per extra makes this unambiguous.
-            int captured = -1;
-            for (std::size_t e = 0; e < extras.size(); ++e) {
-                const Bitboard bb = pos.by_type[type_index(extras[e].type)] &
-                                    pos.by_color[color_index(extras[e].color)];
-                if (bb == 0) { captured = static_cast<int>(e); break; }
-            }
+            // A capture removes exactly one extra (kings are never captured).
+            const int captured = captured_extra(pos, extras, counts);
 
             int32_t tgt;
             int16_t bnd = 0;
@@ -254,6 +249,7 @@ Table solve_material(const Index& idx, Method method) {
     std::vector<SubTable> subs;
     subs.reserve(extras.size());
     for (int e = 0; e < static_cast<int>(extras.size()); ++e) {
+        if (is_repeat(extras, static_cast<std::size_t>(e))) continue;  // same sub-material
         SubTable s;
         s.removed = e;
         std::vector<Piece> rem;

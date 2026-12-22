@@ -74,6 +74,13 @@ int main(int argc, char** argv) {
         check({{W, PT::Queen}, {B, PT::Rook}}, "KQKR");  // the mate-in-35 table
     }
 
+    if (argc >= 2 && std::strcmp(argv[1], "dup") == 0) {
+        // Shallowest identical-piece 4-man (two queens mate quickly), so the
+        // memoryless sweep converges in few passes and this can run in ctest.
+        std::printf("--- identical pieces (4-man) ---\n");
+        check({{W, PT::Queen}, {W, PT::Queen}}, "KQQK");
+    }
+
     if (g_failures == 0) {
         std::printf("\nAll comb-solve tests passed (match dense solver)%s.\n", slow ? " incl. 4-man" : "");
         return 0;

@@ -15,8 +15,9 @@
 //     promotion/capture cross-table dependencies — a later step.
 //   * Direct lookup tables sized 64^men. Practical through 4 men (~134 MB);
 //     5+ men needs arithmetic (combinatorial) indexing instead — a later step.
-//   * Extra pieces must have DISTINCT (color,type). Identical pieces (e.g. two
-//     white rooks) need unordered/combinatorial handling — a later step.
+//   * Identical pieces (e.g. two white rooks) are an UNORDERED set: the raw code
+//     sorts their squares before taking the min, so swapping the two rooks gives
+//     the same index. Without that every KRRK position would be stored twice.
 //
 // std::vector is fine here: offline tablebase setup, not the search hot path.
 
@@ -36,10 +37,22 @@ struct Piece {
     PieceType type;
 };
 
+inline bool same_piece(const Piece& a, const Piece& b) {
+    return a.color == b.color && a.type == b.type;
+}
+
+// True if an identical extra appears before slot e. Its capture sub-table is the
+// same material, so solvers skip building it twice.
+inline bool is_repeat(const std::vector<Piece>& extras, std::size_t e) {
+    for (std::size_t k = 0; k < e; ++k)
+        if (same_piece(extras[k], extras[e])) return true;
+    return false;
+}
+
 class Index {
 public:
-    // General pawnless material. `extras` are the non-king pieces; they must
-    // have distinct (color,type) pairs, and 2 + extras.size() must be <= 4.
+    // General pawnless material. `extras` are the non-king pieces (identical
+    // ones allowed); 2 + extras.size() must be <= 4.
     explicit Index(std::vector<Piece> extras);
 
     // Convenience: 3-man KXK (a single White piece).
@@ -65,6 +78,7 @@ private:
     uint32_t canonical_spatial(const int* squares) const;
 
     int                   men_;
+    bool                  has_repeats_ = false;  // any identical extras?
     std::vector<Piece>    extras_;
     std::vector<uint32_t> dense_to_code_;  // index -> canonical combined code
     std::vector<int32_t>  code_to_dense_;  // combined code -> index, or -1

@@ -7,7 +7,7 @@
 //   (kings legal, pieces distinct & off the kings) and encode(that) == i.
 //   This proves encode/decode are mutual inverses over the whole index space.
 //
-// Gate B (regression vs dense tb::Index, distinct-piece materials only):
+// Gate B (regression vs dense tb::Index, identical pieces included):
 //   enumerate every legal canonical position from the trusted dense index; each
 //   must (B1) encode to a comb index whose decode is SYMMETRY-EQUIVALENT to it,
 //   and (B2) land on a comb index NOT shared by any other dense class (no
@@ -49,13 +49,15 @@ bool adjacent(int a, int b) {
     return af <= 1 && ar <= 1;
 }
 
-// Does some D4 transform carry tuple `a` (men squares) exactly onto `b`?
-// Distinct-piece materials only (slot-wise compare, no multiset needed).
-bool same_orbit(const int* a, const int* b, int men) {
+// Does some D4 transform carry tuple `a` (men squares) onto `b`? With `twins`
+// (a 4-man identical pair in slots 2 and 3) the pair may also match swapped.
+bool same_orbit(const int* a, const int* b, int men, bool twins) {
     for (int g = 0; g < 8; ++g) {
         bool ok = true;
         for (int i = 0; i < men; ++i) if (sym(g, a[i]) != b[i]) { ok = false; break; }
         if (ok) return true;
+        if (twins && sym(g, a[0]) == b[0] && sym(g, a[1]) == b[1] &&
+            sym(g, a[2]) == b[3] && sym(g, a[3]) == b[2]) return true;
     }
     return false;
 }
@@ -107,6 +109,7 @@ void gate_b(std::vector<tb::Piece> extras, const char* name) {
     tb::Index     dense(extras);
     tb::CombIndex comb(std::move(extras));
     const int men = dense.men();
+    const bool twins = men == 4 && tb::same_piece(dense.extras()[0], dense.extras()[1]);
 
     // Collision detector over the comb space (one bit per index).
     std::vector<char> hit(comb.size(), 0);
@@ -124,7 +127,7 @@ void gate_b(std::vector<tb::Piece> extras, const char* name) {
         Color stm2;
         comb.decode(c, sq2, &stm2);
         if (stm2 != stm) { fail("comb decode flipped side to move"); return; }
-        if (!same_orbit(sq, sq2, men)) { fail("comb decode not symmetry-equivalent"); return; }
+        if (!same_orbit(sq, sq2, men, twins)) { fail("comb decode not symmetry-equivalent"); return; }
 
         // B2: no two distinct dense classes share a comb index.
         if (hit[c]) { fail("comb index collision between distinct legal orbits"); return; }
@@ -170,11 +173,17 @@ int main(int argc, char** argv) {
         gate_a_full({{W, PT::Queen}, {B, PT::Rook}},   "KQKR");
         gate_b({{W, PT::Queen}, {B, PT::Rook}},        "KQKR");
 
-        // Duplicate pieces: dense tb::Index can't build these, so Gate A only
-        // (proves the identical-piece subset machinery is a bijection).
+        // Duplicate pieces: both gates.
         gate_a_full({{W, PT::Rook}, {W, PT::Rook}},    "KRRK");
+        gate_b({{W, PT::Rook}, {W, PT::Rook}},         "KRRK");
         // ...and the ONLY test of encode(Position) with identical pieces.
         gate_position({{W, PT::Rook}, {W, PT::Rook}},  "KRRK", 0);
+
+        // 5-man duplicates: a triple, and a pair with an opposing piece.
+        gate_a_sampled({{W, PT::Rook}, {W, PT::Rook}, {W, PT::Rook}},   "KRRRK", 1'000'000);
+        gate_position({{W, PT::Rook}, {W, PT::Rook}, {W, PT::Rook}},    "KRRRK", 1'000'000);
+        gate_a_sampled({{W, PT::Rook}, {W, PT::Rook}, {B, PT::Knight}}, "KRRKN", 1'000'000);
+        gate_position({{W, PT::Rook}, {W, PT::Rook}, {B, PT::Knight}},  "KRRKN", 1'000'000);
 
         // First 5-man: space too big to fully sweep — sampled bijection + the
         // headline that it BUILDS with a sane, non-overflowing size.

@@ -49,7 +49,7 @@ struct SweepSetup {
     }
 };
 
-// Classify every index + solve the capture sub-tables (distinct pieces only).
+// Classify every index + solve the capture sub-tables.
 SweepSetup build_sweep_setup(const CombIndex& idx);
 
 // Run the device-shaped sweep entirely on the host (Jacobi ping-pong to a

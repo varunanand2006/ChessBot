@@ -1,13 +1,16 @@
 // Phase 2 gate: tb::Index is a bijection between dense indices and symmetry
 // equivalence classes of legal positions, for pawnless materials.
 //
-// Generalized to any pawnless material (2 kings + distinct extra pieces).
+// Generalized to any pawnless material (2 kings + extra pieces, which may be
+// identical, e.g. KRRK).
 // Checks per material (no recalled constants):
 //   A. index round trip:  encode(decode(i)) == i for all i in [0,N).
 //   B. symmetry invariance: transforming a position by any of the 8 D4 elements
 //      leaves its index unchanged.
 //   C. partition:  sum of orbit sizes over the N indices equals the number of
 //      legal positions found by independent enumeration (surjective + exact).
+//      With identical pieces the orbit also includes swapping them, so B covers
+//      swaps too: a swapped KRRK position must keep its index.
 //
 // 3-man materials run in the default suite; 4-man (millions of positions) is a
 // separate "slow" entry.
@@ -46,6 +49,9 @@ void check(std::vector<tb::Piece> extras, const char* name) {
     tb::Index idx(std::move(extras));
     const std::size_t N = idx.size();
     const int men = idx.men();
+    // A 4-man material has at most one identical pair: slots 2 and 3.
+    const bool twins = men == 4 && tb::same_piece(idx.extras()[0], idx.extras()[1]);
+    const int  images = twins ? 16 : 8;  // 8 board symmetries, x2 if swappable
 
     long long orbit_sum = 0;
     for (std::size_t i = 0; i < N; ++i) {
@@ -57,16 +63,18 @@ void check(std::vector<tb::Piece> extras, const char* name) {
         if (idx.encode(idx.decode(i)) != i) { fail("encode(decode(i)) != i"); return; }
 
         // B. symmetry invariance + orbit size (distinct transformed tuples).
-        uint32_t codes[8];
-        for (int g = 0; g < 8; ++g) {
+        uint32_t codes[16];
+        for (int g = 0; g < images; ++g) {
             int sq2[4];
             uint32_t code = 0;
-            for (int k = 0; k < men; ++k) { sq2[k] = sym(g, sq[k]); code = code * 64u + static_cast<uint32_t>(sq2[k]); }
+            for (int k = 0; k < men; ++k) sq2[k] = sym(g & 7, sq[k]);
+            if (g >= 8) { const int t = sq2[2]; sq2[2] = sq2[3]; sq2[3] = t; }
+            for (int k = 0; k < men; ++k) code = code * 64u + static_cast<uint32_t>(sq2[k]);
             codes[g] = code;
             if (idx.encode_squares(sq2, stm) != i) { fail("index not symmetry-invariant"); return; }
         }
         int distinct = 0;
-        for (int g = 0; g < 8; ++g) {
+        for (int g = 0; g < images; ++g) {
             bool seen = false;
             for (int h = 0; h < g; ++h) if (codes[h] == codes[g]) { seen = true; break; }
             if (!seen) ++distinct;
@@ -100,6 +108,7 @@ void check(std::vector<tb::Piece> extras, const char* name) {
 int main(int argc, char** argv) {
     slider::init();
     const bool slow = (argc >= 2 && std::strcmp(argv[1], "slow") == 0);
+    const bool dup  = (argc >= 2 && std::strcmp(argv[1], "dup") == 0);
 
     using PT = PieceType;
     // 3-man (fast).
@@ -113,6 +122,12 @@ int main(int argc, char** argv) {
         check({{Color::White, PT::Queen}, {Color::Black, PT::Rook}},  "KQKR");
         check({{Color::White, PT::Rook},  {Color::Black, PT::Knight}},"KRKN");
         check({{Color::White, PT::Rook},  {Color::White, PT::Bishop}},"KRBK");
+    }
+
+    if (dup) {
+        std::printf("--- identical pieces (4-man) ---\n");
+        check({{Color::White, PT::Rook},   {Color::White, PT::Rook}},   "KRRK");
+        check({{Color::Black, PT::Knight}, {Color::Black, PT::Knight}}, "KKNN");
     }
 
     if (g_failures == 0) { std::printf("\nAll tb::Index tests passed%s.\n", slow ? " (incl. 4-man)" : ""); return 0; }

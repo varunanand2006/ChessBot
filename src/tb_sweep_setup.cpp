@@ -1,7 +1,5 @@
 #include "tb_sweep_setup.hpp"
 
-#include <cstdio>
-#include <cstdlib>
 #include <utility>
 
 #include "movegen.hpp"
@@ -12,18 +10,6 @@
 namespace tb {
 
 namespace {
-
-// Distinct (color,type) required — capture detection identifies the removed
-// piece by which bitboard emptied, ambiguous for duplicates (same as
-// solve_sweep_comb).
-void require_distinct(const std::vector<Piece>& extras) {
-    for (std::size_t a = 0; a < extras.size(); ++a)
-        for (std::size_t b = a + 1; b < extras.size(); ++b)
-            if (extras[a].color == extras[b].color && extras[a].type == extras[b].type) {
-                std::fprintf(stderr, "tb_sweep_setup: duplicate pieces unsupported\n");
-                std::abort();
-            }
-}
 
 // Comb-keyed capture-exit sub-table, built FAST: solve the sub-material with the
 // dense materialized solver (solve_sweep — its forward graph is affordable at
@@ -63,7 +49,6 @@ std::vector<int16_t> solve_sub_comb(const std::vector<Piece>& rem) {
 
 SweepSetup build_sweep_setup(const CombIndex& idx) {
     const std::vector<Piece>& extras = idx.extras();
-    require_distinct(extras);
 
     SweepSetup s;
     s.N = idx.size();

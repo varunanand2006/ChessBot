@@ -13,6 +13,12 @@
 // sub-tables vs the oracle's dense Index sub-tables. Agreement on the fixpoint is
 // strong evidence the port is correct.
 //
+// `dup` checks identical pieces (KRRK, KBBK) with a single pass: load the dense
+// solver's table and require sweep_update to reproduce EVERY value. That is as
+// strong as re-solving, because the DTM table is the update's only fixpoint: a
+// won/lost value must be backed by a child exactly one ply nearer mate, so a
+// wrong value cannot support itself around a cycle.
+//
 // KRK/KQK run by default (3-man, seconds). KQKR (4-man) is `slow`/manual: the
 // host Jacobi sweep over 3.49M positions is minutes — that slowness is exactly
 // why the real KQKR run happens on the GPU (cuda/sweep_check.cu).
@@ -23,6 +29,8 @@
 #include <vector>
 
 #include "slider.hpp"
+#include "slider_device.hpp"
+#include "tb_index.hpp"
 #include "tb_comb_index.hpp"
 #include "tb_solve.hpp"
 #include "tb_sweep_setup.hpp"
@@ -59,6 +67,36 @@ void gate(std::vector<tb::Piece> extras, const char* name) {
                 name, got.size(), passes);
 }
 
+// One-pass fixpoint check of the device update against the dense solver.
+void gate_fixpoint(std::vector<tb::Piece> extras, const char* name) {
+    tb::CombIndex idx(extras);
+    tb::Index     dense(extras);
+    const tb::Table dt = tb::solve_sweep(dense);
+
+    slider::DeviceSliders sliders;
+    slider::get_device_sliders(sliders);
+    const tb::SweepSetup s = tb::build_sweep_setup(idx);
+    std::vector<tb::DeviceSub> subs(static_cast<std::size_t>(s.mat.num_groups));
+    s.device_subs(subs.data());
+
+    std::vector<int16_t> v = s.v_init;
+    for (std::size_t i = 0; i < s.N; ++i)
+        if (s.state[i] == tb::SW_SOLVE) v[i] = dt.value[dense.encode(idx.decode_pos(i))];
+
+    std::size_t live = 0, diffs = 0;
+    for (std::size_t i = 0; i < s.N; ++i) {
+        if (s.state[i] != tb::SW_SOLVE) continue;
+        ++live;
+        if (tb::sweep_update(i, v.data(), s.kt, s.mat, sliders, subs.data()) != v[i]) ++diffs;
+    }
+    if (diffs) {
+        std::printf("  %s: %zu / %zu values not reproduced\n", name, diffs, live);
+        fail("dense table is not a fixpoint of the device update");
+        return;
+    }
+    std::printf("[ OK ] %-7s  live=%zu  dense table is a fixpoint of the device update\n", name, live);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -74,6 +112,11 @@ int main(int argc, char** argv) {
     if (slow) {
         // 4-man: minutes on the host (the reason the real run is on the GPU).
         gate({{W, PT::Queen}, {B, PT::Rook}}, "KQKR");  // mate-in-35
+    }
+
+    if (argc > 1 && std::string(argv[1]) == "dup") {
+        gate_fixpoint({{W, PT::Rook}, {W, PT::Rook}},     "KRRK");
+        gate_fixpoint({{W, PT::Bishop}, {W, PT::Bishop}}, "KBBK");
     }
 
     if (g_failures == 0) {

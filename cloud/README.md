@@ -122,6 +122,6 @@ destroyed with the rest.
 
 ## Scope
 
-The worker handles distinct-piece pawnless materials up to 5 pieces (the set the
-combinatorial indexer and GPU sweep cover). Duplicate-piece materials (KRR vs. K)
-and pawns are out of scope; see the roadmap in [`../docs/DESIGN.md`](../docs/DESIGN.md).
+The worker handles pawnless materials up to 5 pieces. Duplicate-piece materials
+(KRR vs. K) are supported by the code but have not been run on a GPU yet. Pawns
+are out of scope; see the roadmap in [`../docs/DESIGN.md`](../docs/DESIGN.md).
