@@ -183,6 +183,30 @@ void check_files() {
     std::filesystem::remove(dir);
 }
 
+constexpr int kSearchMate = 99'999;  // MATE in search.cpp
+
+// Mates the search finds without tables must have the distance the table gives.
+void check_mate_distance(const std::vector<tb::Piece>& extras, const char* label) {
+    const tb::Index idx(extras);
+    std::mt19937_64 rng(1);
+    int checked = 0, wrong = 0;
+    while (checked < 100) {
+        Position pos = idx.decode(rng() % idx.size());
+        if (rng() & 1) pos = tb::swap_colors(pos);
+        pos.zobrist = compute_zobrist(pos);
+        const tb::ProbeResult r = tb::probe(pos);
+        if (r.wdl == 0 || r.dtm < 1 || r.dtm > 7) continue;
+        search::new_game();
+        search::history_add(pos.zobrist);
+        const int score = search::find_best_move(pos, r.dtm + 1).score;
+        const bool white_wins = (r.wdl > 0) == (pos.side_to_move == Color::White);
+        wrong += score != (white_wins ? 1 : -1) * (kSearchMate - r.dtm);
+        ++checked;
+    }
+    if (wrong) { std::printf("%d of %d wrong: ", wrong, checked); fail(label); }
+    else std::printf("[ OK ] %-28s %d mates found by search, same distance as the table\n", label, checked);
+}
+
 // The engine plays both sides. With exact results for every move, the game must end
 // in mate after exactly as many plies as the table says at the start.
 void play_out(const char* fen, const char* label) {
@@ -196,6 +220,7 @@ void play_out(const char* fen, const char* label) {
     for (; plies <= start.dtm; ++plies) {
         const search::SearchResult r = search::find_best_move(pos, 2);
         if (r.best_move == MOVE_NONE) break;
+        if (std::abs(r.score) != kSearchMate - (start.dtm - plies)) fail("score is not the distance to mate");
         StateInfo st;
         make_move(pos, r.best_move, st);
         search::history_add(pos.zobrist);
@@ -254,6 +279,9 @@ int main(int argc, char** argv) {
         if (heur.score <= 0)          fail("heuristic search: KRK should be winning for White");
         if (tbon.score <= 0)          fail("tablebase search: KRK should be winning for White");
     }
+
+    check_mate_distance({{Color::White, PieceType::Rook}},  "KRK, distance to mate");
+    check_mate_distance({{Color::White, PieceType::Queen}}, "KQK, distance to mate");
 
     // C. The engine plays a pawn ending perfectly, promotion included.
     play_out("4k3/8/4K3/4P3/8/8/8/8 w - - 0 1", "KPK, White wins");

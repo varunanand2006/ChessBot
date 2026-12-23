@@ -17,7 +17,12 @@ namespace {
 // Python engine's 99999). Both comfortably fit int and never overflow when the
 // small per-ply mate offsets are added.
 constexpr int INF  = 1'000'000;
+//
+// A mate found `n` plies from the root scores MATE - n (negative if Black mates),
+// so a shorter mate is better and MATE - |score| is its distance. The Python
+// original added the remaining depth instead, from which no distance can be read.
 constexpr int MATE = 99'999;
+constexpr int MATE_BOUND = MATE - 1000;  // beyond this, a score is a mate
 
 // Quiescence recursion cap (Python default qdepth=3).
 constexpr int QDEPTH = 3;
@@ -63,6 +68,13 @@ int                   g_ply = 0;
 void path_push(uint64_t key) { g_path[g_ply++] = key; }
 void path_pop() { --g_ply; }
 
+// The same position can be reached at different plies, so the TT holds the mate
+// distance from the position itself: `ply` is added on store, removed on lookup.
+int to_tt(int score, int ply) {
+    return score > MATE_BOUND ? score + ply : score < -MATE_BOUND ? score - ply : score;
+}
+int from_tt(int score, int ply) { return to_tt(score, -ply); }
+
 void ensure_tt() { if (g_tt.empty()) g_tt.assign(TT_SIZE, TTEntry{}); }
 
 uint64_t g_nodes = 0;
@@ -73,15 +85,15 @@ bool g_use_tb = false;
 // Converting here (not in tb_probe) keeps the probe module free of search
 // constants. Shorter mates score higher in magnitude, matching the search's own
 // mate scores, so alpha-beta orders TB results correctly.
-bool maybe_probe(const Position& pos, int& white_score) {
+bool maybe_probe(const Position& pos, int ply, int& white_score) {
     if (!g_use_tb) return false;
     const tb::ProbeResult r = tb::probe(pos);
     if (!r.found) return false;
 
     int stm_score;
     if (r.wdl == 0)      stm_score = 0;
-    else if (r.wdl > 0)  stm_score = MATE - r.dtm;   // side to move mates in r.dtm plies
-    else                 stm_score = -MATE + r.dtm;  // side to move mated in r.dtm plies
+    else if (r.wdl > 0)  stm_score = MATE - r.dtm - ply;   // side to move mates in r.dtm plies
+    else                 stm_score = -MATE + r.dtm + ply;  // side to move mated in r.dtm plies
     white_score = (pos.side_to_move == Color::White) ? stm_score : -stm_score;
     return true;
 }
@@ -100,15 +112,16 @@ bool tt_lookup(uint64_t key, int depth, int alpha, int beta,
 
     out_move = e.best_move;
     if (e.depth >= depth) {
-        if (e.flag == TT_EXACT) { out_score = e.score; return true; }
-        if (e.flag == TT_LOWER_BOUND && e.score >= beta)  { out_score = e.score; return true; }
-        if (e.flag == TT_UPPER_BOUND && e.score <= alpha) { out_score = e.score; return true; }
+        const int score = from_tt(e.score, g_ply);
+        if (e.flag == TT_EXACT) { out_score = score; return true; }
+        if (e.flag == TT_LOWER_BOUND && score >= beta)  { out_score = score; return true; }
+        if (e.flag == TT_UPPER_BOUND && score <= alpha) { out_score = score; return true; }
     }
     return false;
 }
 
 void tt_store(uint64_t key, int depth, int score, uint8_t flag, Move best_move) {
-    g_tt[key & TT_MASK] = TTEntry{key, score, best_move,
+    g_tt[key & TT_MASK] = TTEntry{key, to_tt(score, g_ply), best_move,
                                   static_cast<uint8_t>(depth), flag};
 }
 
@@ -147,8 +160,9 @@ void order_moves(const Position& pos, MoveList& ml, Move first) {
 // --- Quiescence --------------------------------------------------------------
 int quiescence(Position& pos, int alpha, int beta, int qdepth) {
     ++g_nodes;
+    const int ply = g_ply + QDEPTH - qdepth;  // captures here are not on g_path
     int tb_score;
-    if (maybe_probe(pos, tb_score)) return tb_score;  // exact endgame result
+    if (maybe_probe(pos, ply, tb_score)) return tb_score;  // exact endgame result
     if (qdepth == 0) return eval::evaluate(pos);
 
     const int stand_pat = eval::evaluate(pos);
@@ -167,7 +181,7 @@ int quiescence(Position& pos, int alpha, int beta, int qdepth) {
     MoveList ml;
     movegen::generate_legal(pos, ml);
     if (ml.size() == 0) {
-        if (movegen::in_check(pos)) return pos.side_to_move == Color::White ? -MATE : MATE;
+        if (movegen::in_check(pos)) return pos.side_to_move == Color::White ? -MATE + ply : MATE - ply;
         return 0;  // stalemate
     }
 
@@ -210,7 +224,7 @@ int minimax(Position& pos, int depth, int alpha, int beta) {
 
     // Exact endgame result, if available, cuts off the search here.
     int tb_score;
-    if (maybe_probe(pos, tb_score)) return tb_score;
+    if (maybe_probe(pos, g_ply, tb_score)) return tb_score;
 
     int tt_score;
     Move tt_move;
@@ -223,7 +237,7 @@ int minimax(Position& pos, int depth, int alpha, int beta) {
     movegen::generate_legal(pos, ml);
     if (ml.size() == 0) {
         if (movegen::in_check(pos))
-            return pos.side_to_move == Color::White ? (-MATE - depth) : (MATE + depth);
+            return pos.side_to_move == Color::White ? -MATE + g_ply : MATE - g_ply;
         return 0;  // stalemate
     }
 
