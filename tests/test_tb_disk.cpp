@@ -70,6 +70,14 @@ void check(std::vector<tb::Piece> extras, const char* nm) {
         if (loaded->probe(pos) != t.value[c]) { fail("probe mismatch"); std::remove(p.c_str()); return; }
     }
 
+    // The mapped version holds the same values. Closed again before the file changes.
+    {
+        const auto mapped = tb::DiskTable::map(p);
+        bool same = mapped && mapped->size() == comb.size();
+        for (std::size_t i = 0; same && i < comb.size(); ++i) same = mapped->value_at(i) == t.value[i];
+        if (!same) fail("mapped file differs");
+    }
+
     // (3) Corruption is rejected: flip one payload byte (past the 128-byte header).
     {
         FILE* rf = std::fopen(p.c_str(), "rb");
@@ -85,6 +93,9 @@ void check(std::vector<tb::Piece> extras, const char* nm) {
         std::fclose(wf);
     }
     if (tb::DiskTable::open(p)) fail("corrupt file was not rejected");
+    // map() skips the checksum but notices a wrong length.
+    if (FILE* af = std::fopen(p.c_str(), "ab")) { std::fputc(0, af); std::fclose(af); }
+    if (tb::DiskTable::map(p)) fail("wrong length was not rejected");
 
     std::remove(p.c_str());
     std::printf("[ OK ] %-4s  N=%zu  round-trips + probes + corruption-detected\n", nm, comb.size());

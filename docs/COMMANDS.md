@@ -67,6 +67,18 @@ ctest --test-dir build
 ./build/chess.exe tbload tables/KBNKN.tb "<FEN>"
 ```
 
+## Use saved tables in the engine
+
+```bash
+# Works for search, play, api and the web UI. Files are mapped into memory, so only
+# the parts that are used get loaded. KRKQ positions use KQKR.tb.
+CHESS_TB_DIR=tables ./build/chess.exe search 6 "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1"
+
+# Check 3000 random positions of every table in a folder: each must be worth the
+# best of its moves. Moves that lead to a missing table are skipped and counted.
+./build/tests/test_tb_probe.exe tables 3000
+```
+
 ## Pawn endgames on the GPU (needs CUDA)
 
 ```bash

@@ -19,12 +19,14 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
 #include <vector>
 
+#include "movegen.hpp"
 #include "position.hpp"
 #include "tb_index.hpp"
 #include "tb_pawn_index.hpp"
@@ -40,6 +42,33 @@ struct ChildMaterial {
     std::vector<Piece> extras;
 };
 std::vector<ChildMaterial> child_materials(const std::vector<Piece>& extras);
+
+// Piece counts packed 4 bits per (color, type), 0 for bare kings. Independent of
+// piece order, so every route into a material finds the same table.
+uint64_t           material_key(const Position& pos);
+std::vector<Piece> extras_of(const Position& pos);
+
+// Value of `pos` including en passant, given `stored`, its value if en passant did
+// not exist. `stored_value` looks up the position after a capture.
+template <class Lookup>
+int16_t with_en_passant(Position& pos, int16_t stored, Lookup&& stored_value) {
+    if (pos.ep_square == Square::None) return stored;
+    MoveList ml;
+    movegen::generate_legal(pos, ml);
+    int best = -(MATE + 1), ep_moves = 0;
+    for (const Move m : ml) {
+        if (move_flag(m) != MoveFlag::EnPassant) continue;
+        ++ep_moves;
+        StateInfo st;
+        make_move(pos, m, st);
+        best = std::max(best, age(-stored_value(pos)));
+        unmake_move(pos, m, st);
+    }
+    if (ep_moves == 0) return stored;
+    // Only move available: a stored stalemate (0) or mate no longer applies.
+    if (ep_moves == ml.size()) return static_cast<int16_t>(best);
+    return static_cast<int16_t>(std::max<int>(best, stored));
+}
 
 // Solved tables, keyed by material, up to 4 men (the pawnless ones come from the
 // dense solver). Each is solved the first time it is needed.
@@ -69,8 +98,7 @@ private:
     const Entry& entry(const std::vector<Piece>& extras);
     void         solve(PawnTable& t);
     void         solve_slice(PawnTable& t, std::size_t slice, Table& stats);
-    int16_t      stored_value(const Position& pos);         // ignores en passant
-    int16_t      with_en_passant(Position& pos, int16_t stored);
+    int16_t      stored_value(const Position& pos);  // ignores en passant
 
     std::unordered_map<uint64_t, Entry> tables_;
 };

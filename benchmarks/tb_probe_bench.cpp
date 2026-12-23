@@ -72,6 +72,8 @@ int main() {
     // giving check to the enemy king (a1 sliders would).
     run("8/8/8/4k3/8/8/8/3RK3 w - - 0 1",  "KRK",  12);
     run("8/8/8/4k3/8/8/8/3QK3 w - - 0 1",  "KQK",  12);
+    // A pawn that has to be promoted: depth 12 alone does not see the mate.
+    run("4k3/8/4K3/4P3/8/8/8/8 w - - 0 1", "KPK", 12);
     // 4-man: builds KQKR (~2.5M) + its 3-man sub-tables once, then probes.
     run("4k3/8/8/8/8/8/4r3/3QK3 w - - 0 1", "KQKR", 10);
     return 0;

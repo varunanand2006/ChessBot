@@ -99,6 +99,53 @@ bool write_table(const std::string& path, const PawnIndex& idx, const std::vecto
     return write_values(path, kSchemePawn, idx.extras(), idx.size(), value);
 }
 
+namespace {
+
+// Validate a header and unpack its material. Explains a refusal on stderr.
+bool read_header(const std::string& path, const Header& h, std::vector<Piece>& extras) {
+    if (std::memcmp(h.magic, kMagic, sizeof(kMagic)) != 0) {
+        std::fprintf(stderr, "DiskTable: %s bad magic\n", path.c_str());
+        return false;
+    }
+    if (h.version != kVersion) {
+        std::fprintf(stderr, "DiskTable: %s unsupported version %u\n", path.c_str(), h.version);
+        return false;
+    }
+    if (h.scheme != kSchemeComb && h.scheme != kSchemePawn) {
+        std::fprintf(stderr, "DiskTable: %s unsupported index scheme %u\n", path.c_str(), h.scheme);
+        return false;
+    }
+    if (h.extras_count > static_cast<uint32_t>(kMaxExtras)) {
+        std::fprintf(stderr, "DiskTable: %s bad extras_count %u\n", path.c_str(), h.extras_count);
+        return false;
+    }
+    extras.resize(h.extras_count);
+    for (uint32_t i = 0; i < h.extras_count; ++i) {
+        extras[i].color = static_cast<Color>(h.extras[2 * i]);
+        extras[i].type  = static_cast<PieceType>(h.extras[2 * i + 1]);
+    }
+    if (has_pawns(extras) != (h.scheme == kSchemePawn)) {
+        std::fprintf(stderr, "DiskTable: %s material does not fit its index scheme\n", path.c_str());
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+// Rebuild the index from the stored material and confirm it agrees with the
+// stored size — a mismatch means the file's material and payload disagree.
+bool DiskTable::init(const std::string& path, const std::vector<Piece>& extras, uint64_t n_entries) {
+    if (has_pawns(extras)) pawn_.emplace(extras);
+    else                   comb_.emplace(extras);
+    name_ = material_name_canonical(extras);
+    size_ = pawn_ ? pawn_->size() : comb_->size();
+    if (size_ == n_entries) return true;
+    std::fprintf(stderr, "DiskTable: %s index size %zu != stored N %llu\n",
+                 path.c_str(), size_, static_cast<unsigned long long>(n_entries));
+    return false;
+}
+
 std::optional<DiskTable> DiskTable::open(const std::string& path) {
     FILE* f = std::fopen(path.c_str(), "rb");
     if (!f) { std::fprintf(stderr, "DiskTable: cannot open %s\n", path.c_str()); return std::nullopt; }
@@ -109,67 +156,46 @@ std::optional<DiskTable> DiskTable::open(const std::string& path) {
         std::fclose(f);
         return std::nullopt;
     }
-    if (std::memcmp(h.magic, kMagic, sizeof(kMagic)) != 0) {
-        std::fprintf(stderr, "DiskTable: %s bad magic\n", path.c_str());
+    std::vector<Piece> extras;
+    DiskTable t;
+    if (!read_header(path, h, extras) || !t.init(path, extras, h.n_entries)) {
         std::fclose(f);
         return std::nullopt;
     }
-    if (h.version != kVersion) {
-        std::fprintf(stderr, "DiskTable: %s unsupported version %u\n", path.c_str(), h.version);
-        std::fclose(f);
-        return std::nullopt;
-    }
-    if (h.scheme != kSchemeComb && h.scheme != kSchemePawn) {
-        std::fprintf(stderr, "DiskTable: %s unsupported index scheme %u\n", path.c_str(), h.scheme);
-        std::fclose(f);
-        return std::nullopt;
-    }
-    if (h.extras_count > static_cast<uint32_t>(kMaxExtras)) {
-        std::fprintf(stderr, "DiskTable: %s bad extras_count %u\n", path.c_str(), h.extras_count);
-        std::fclose(f);
-        return std::nullopt;
-    }
-
-    std::vector<Piece> extras(h.extras_count);
-    for (uint32_t i = 0; i < h.extras_count; ++i) {
-        extras[i].color = static_cast<Color>(h.extras[2 * i]);
-        extras[i].type  = static_cast<PieceType>(h.extras[2 * i + 1]);
-    }
-    if (has_pawns(extras) != (h.scheme == kSchemePawn)) {
-        std::fprintf(stderr, "DiskTable: %s material does not fit its index scheme\n", path.c_str());
-        std::fclose(f);
-        return std::nullopt;
-    }
-
-    std::vector<int16_t> value(h.n_entries);
-    const std::size_t bytes = static_cast<std::size_t>(h.n_entries) * sizeof(int16_t);
-    const bool read_ok = std::fread(value.data(), sizeof(int16_t), h.n_entries, f) == h.n_entries;
+    t.value_.resize(t.size_);
+    const bool read_ok = std::fread(t.value_.data(), sizeof(int16_t), t.size_, f) == t.size_;
     std::fclose(f);
     if (!read_ok) {
         std::fprintf(stderr, "DiskTable: %s payload truncated\n", path.c_str());
         return std::nullopt;
     }
-    if (fnv1a(value.data(), bytes) != h.checksum) {
+    if (fnv1a(t.value_.data(), t.size_ * sizeof(int16_t)) != h.checksum) {
         std::fprintf(stderr, "DiskTable: %s checksum mismatch (corrupt)\n", path.c_str());
         return std::nullopt;
     }
+    t.data_ = t.value_.data();
+    return t;
+}
 
-    // Rebuild the index from the stored material and confirm it agrees with the
-    // stored size — a mismatch means the file's material and payload disagree.
+std::optional<DiskTable> DiskTable::map(const std::string& path) {
     DiskTable t;
-    if (h.scheme == kSchemePawn) t.pawn_.emplace(extras);
-    else                         t.comb_.emplace(extras);
-    const std::size_t index_size = t.pawn_ ? t.pawn_->size() : t.comb_->size();
-    if (index_size != h.n_entries) {
-        std::fprintf(stderr, "DiskTable: %s index size %zu != stored N %llu\n",
-                     path.c_str(), index_size, static_cast<unsigned long long>(h.n_entries));
+    t.file_ = MappedFile(path);
+    if (!t.file_.data()) { std::fprintf(stderr, "DiskTable: cannot map %s\n", path.c_str()); return std::nullopt; }
+
+    Header h{};
+    if (t.file_.size() < sizeof(h)) {
+        std::fprintf(stderr, "DiskTable: %s too short for header\n", path.c_str());
         return std::nullopt;
     }
-
-    std::size_t nlen = 0;
-    while (nlen < sizeof(h.name) && h.name[nlen] != '\0') ++nlen;
-    t.name_  = std::string(h.name, nlen);
-    t.value_ = std::move(value);
+    std::memcpy(&h, t.file_.data(), sizeof(h));
+    std::vector<Piece> extras;
+    if (!read_header(path, h, extras) || !t.init(path, extras, h.n_entries)) return std::nullopt;
+    if (t.file_.size() != sizeof(h) + t.size_ * sizeof(int16_t)) {
+        std::fprintf(stderr, "DiskTable: %s has the wrong length\n", path.c_str());
+        return std::nullopt;
+    }
+    // Aligned: a mapping starts on a page and the header is 128 bytes.
+    t.data_ = reinterpret_cast<const int16_t*>(t.file_.data() + sizeof(h));
     return t;
 }
 
@@ -181,12 +207,9 @@ bool DiskTable::decode_pos(std::size_t i, Position& pos) const {
 
 int16_t DiskTable::probe(const Position& pos) const {
     const std::size_t i = pawn_ ? pawn_->encode(pos) : comb_->encode(pos);
-    return i < value_.size() ? value_[i] : int16_t{0};
+    return i < size_ ? data_[i] : int16_t{0};
 }
 
-namespace {
-
-// The same position with White and Black exchanged, mirrored top to bottom.
 Position swap_colors(const Position& p) {
     Position q{};
     for (int t = 0; t < NUM_PIECE_TYPES; ++t) q.by_type[t] = __builtin_bswap64(p.by_type[t]);
@@ -195,8 +218,6 @@ Position swap_colors(const Position& p) {
     q.side_to_move = ~p.side_to_move;
     return q;
 }
-
-}  // namespace
 
 LoadResult load_values(const std::string& dir, const std::vector<Piece>& extras,
                        std::vector<int16_t>& value) {

@@ -16,16 +16,6 @@ namespace tb {
 
 namespace {
 
-// Piece counts packed 4 bits per (color, type). Independent of piece order, so
-// every route into a material finds the same table.
-uint64_t material_key(const Position& pos) {
-    uint64_t key = 0;
-    for (int c = 0; c < 2; ++c)
-        for (int t = 0; t < type_index(PieceType::King); ++t)
-            key = key << 4 | static_cast<uint64_t>(popcount(pos.by_type[t] & pos.by_color[c]));
-    return key;
-}
-
 uint64_t material_key(const std::vector<Piece>& extras) {
     uint64_t key = 0;
     for (int c = 0; c < 2; ++c)
@@ -35,15 +25,6 @@ uint64_t material_key(const std::vector<Piece>& extras) {
             key = key << 4 | n;
         }
     return key;
-}
-
-std::vector<Piece> extras_of(const Position& pos) {
-    std::vector<Piece> extras;
-    for (int c = 0; c < 2; ++c)
-        for (int t = 0; t < type_index(PieceType::King); ++t)
-            for (int n = popcount(pos.by_type[t] & pos.by_color[c]); n > 0; --n)
-                extras.push_back({static_cast<Color>(c), static_cast<PieceType>(t)});
-    return extras;
 }
 
 // Total ranks the pawns have advanced. Every pawn move raises it, so solving
@@ -62,6 +43,23 @@ int advancement(const PawnIndex& idx, std::size_t slice) {
 }
 
 }  // namespace
+
+uint64_t material_key(const Position& pos) {
+    uint64_t key = 0;
+    for (int c = 0; c < 2; ++c)
+        for (int t = 0; t < type_index(PieceType::King); ++t)
+            key = key << 4 | static_cast<uint64_t>(popcount(pos.by_type[t] & pos.by_color[c]));
+    return key;
+}
+
+std::vector<Piece> extras_of(const Position& pos) {
+    std::vector<Piece> extras;
+    for (int c = 0; c < 2; ++c)
+        for (int t = 0; t < type_index(PieceType::King); ++t)
+            for (int n = popcount(pos.by_type[t] & pos.by_color[c]); n > 0; --n)
+                extras.push_back({static_cast<Color>(c), static_cast<PieceType>(t)});
+    return extras;
+}
 
 std::vector<ChildMaterial> child_materials(const std::vector<Piece>& extras) {
     int count[2][5] = {};
@@ -141,27 +139,7 @@ int16_t MaterialTables::stored_value(const Position& pos) {
 
 int16_t MaterialTables::value(const Position& pos) {
     Position p = pos;
-    return with_en_passant(p, stored_value(p));
-}
-
-// `stored` is the value of `pos` if en passant did not exist.
-int16_t MaterialTables::with_en_passant(Position& pos, int16_t stored) {
-    if (pos.ep_square == Square::None) return stored;
-    MoveList ml;
-    movegen::generate_legal(pos, ml);
-    int best = -(MATE + 1), ep_moves = 0;
-    for (const Move m : ml) {
-        if (move_flag(m) != MoveFlag::EnPassant) continue;
-        ++ep_moves;
-        StateInfo st;
-        make_move(pos, m, st);
-        best = std::max(best, age(-stored_value(pos)));
-        unmake_move(pos, m, st);
-    }
-    if (ep_moves == 0) return stored;
-    // Only move available: a stored stalemate (0) or mate no longer applies.
-    if (ep_moves == ml.size()) return static_cast<int16_t>(best);
-    return static_cast<int16_t>(std::max<int>(best, stored));
+    return with_en_passant(p, stored_value(p), [this](const Position& after) { return stored_value(after); });
 }
 
 void MaterialTables::solve(PawnTable& out) {
@@ -238,7 +216,9 @@ void MaterialTables::solve_slice(PawnTable& out, std::size_t slice, Table& stats
             } else {
                 const std::size_t c = idx.encode(pos);
                 if (c / S == slice) { edges.push_back(static_cast<uint32_t>(c - base)); final_value = false; }
-                else                { child = with_en_passant(pos, value[c]); }  // pawn push: finished slice
+                else {  // pawn push: finished slice
+                    child = with_en_passant(pos, value[c], [this](const Position& after) { return stored_value(after); });
+                }
             }
             if (final_value) n.outside = std::max(n.outside, age(-child));
             unmake_move(pos, m, st);

@@ -30,7 +30,8 @@ process behind a ~120-line standard-library Python bridge.
 <p align="center"><img src="docs/web-ui.png" alt="Web UI: board, evaluation bar, strength slider and move list" width="720"></p>
 
 To make the engine play **perfect endgames**, point it at a directory of
-generated `.tb` tablebase files — it then probes them instead of guessing:
+generated `.tb` tablebase files, with or without pawns — it then probes them instead
+of guessing:
 
 ```bash
 CHESS_TB_DIR=/path/to/tables python web/server.py

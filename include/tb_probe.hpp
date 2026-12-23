@@ -9,13 +9,13 @@
 // converts it to its own White-relative mate-score scale — this module stays
 // independent of the search's scoring constants.
 //
-// Supported materials mirror tb::Index: pawnless, <= 4 men, identical pieces
-// included; 5+ men only if a persisted table exists. Anything else (e.g. pawns)
+// Any material with a saved table works, pawns and en passant included. Without a
+// file, pawnless tables up to 4 men and KPK are solved in RAM on first use, which
+// takes seconds. Anything else, and any position where castling is still possible,
 // returns found=false and the search falls back to the heuristic eval.
 //
-// Tables are built lazily and cached by material on first probe. Building a
-// 4-man table (e.g. KQKR ~2.5M positions) takes seconds; every probe after is
-// an O(1) index + array lookup. Probing is OFF in the search by default — see
+// Results are mate distances that ignore the 50-move rule, so a long win can still
+// end as a draw on the board. Probing is OFF in the search by default — see
 // search::set_use_tablebase — so ordinary games/tests never pay the build cost.
 
 #pragma once
@@ -34,14 +34,13 @@ struct ProbeResult {
 
 // Directory searched for persisted `<MATERIAL>.tb` files (canonical name, e.g.
 // "KQKR.tb"). Empty (the default) disables disk probing. When set, probe() uses
-// an on-disk table if one exists for the position's material — this is how a
-// GPU-generated 5-man table gets used without regenerating it. Loaded tables are
-// cached; materials with no file are remembered so probing isn't retried.
+// an on-disk table if one exists for the position's material, in these or the
+// opposite colours (KRKQ uses KQKR.tb). Files are mapped, not read, so their size
+// costs neither memory nor time; they must not be changed while in use. Calling
+// this again closes them.
 void set_table_dir(const std::string& dir);
 
-// Probe `pos`. Prefers an on-disk table (any persisted material, incl. 5-man),
-// else builds+caches the <=4-man dense table in RAM. Cached tables persist for
-// the life of the process, reused across games.
+// Probe `pos`. Tables stay available for the life of the process.
 ProbeResult probe(const Position& pos);
 
 }  // namespace tb

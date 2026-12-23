@@ -632,8 +632,8 @@ int main(int argc, char** argv) {
     slider::init();  // build magic tables once at startup
 
     // Opt-in tablebase probing: point CHESS_TB_DIR at a directory of <MATERIAL>.tb
-    // files and the search uses them — disk tables for persisted/5-man material,
-    // in-RAM dense tables for <=4-man. Unset (default) leaves probing off.
+    // files and the search uses them — saved tables where there are any, and
+    // small ones solved in RAM. Unset (default) leaves probing off.
     if (const char* dir = std::getenv("CHESS_TB_DIR")) {
         tb::set_table_dir(dir);
         search::set_use_tablebase(true);
