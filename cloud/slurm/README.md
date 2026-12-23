@@ -30,7 +30,7 @@ bucket. With `TB_SUBMIT` empty it stays, and you queue tables by hand with
 ## Run it on RunPod
 
 This rents machines. Prices seen on 2026-12-23: RTX 5090 $1.39 per hour, RTX A5000
-$0.27. All 145 tables are estimated at 35 to 60 minutes of one 5090.
+$0.27. All 145 tables took 43 minutes of 5090 time.
 
 1. **Build the image:** push the code, then on GitHub run Actions > Tablebase image. Make
    the `chess-tb` package public once, in its settings, so that RunPod can download it.
@@ -111,9 +111,20 @@ Found by running it:
 - After a restart Slurm still believes in its old workers, so a restarted controller
   first switches them all off.
 
-## First run on RunPod (2026-12-23)
+## Results on RunPod (2026-12-23)
 
-KRPKR and the 19 tables under it, with up to 2 RTX 5090s:
+**All 145 tables up to 5 pieces**, the last 125 of them in one run with up to 4 RTX 5090s:
+
+- 726 s from renting the first 5090 to returning the last. The four were on for 2753 s in
+  total and working for 2402 s of it (87%), 477 s of that copying tables.
+- No 5090 was free at first, and 9 rentals failed. The controller kept trying and had all
+  four about two minutes after its first try. No table failed.
+- 64 of the 145 tables have a known good file, and all 64 are byte-identical to it. For the
+  other 81, 10 sample positions each were compared with Lichess: 810 of 810 match.
+- Slowest: KQPKQ 97 s and KRPKQ 96 s, including their downloads.
+- The 5090s cost $1.06, and they downloaded 92.2 GB from S3. The bucket holds 67.2 GB.
+
+**The first run** was KRPKR and the 19 tables under it, with up to 2 RTX 5090s:
 
 - 157 s from renting the first 5090 to returning the last. The two were on for 312 s in
   total and working for 167 s of it (53%). They took 10 to 15 s to join.

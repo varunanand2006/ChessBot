@@ -62,7 +62,7 @@ variable "controller_data_centers" {
 variable "worker_data_centers" {
   description = "RunPod data centers for the workers. They must have private networking."
   type        = list(string)
-  default     = ["EU-RO-1", "EU-CZ-1"]
+  default     = ["EU-RO-1", "EU-CZ-1", "EUR-IS-2"]
 }
 
 variable "runpod_key_secret" {
