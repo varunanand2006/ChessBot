@@ -5,7 +5,7 @@ and promotions lead to them). Up to 5 pieces that is 145 jobs, 795 dependencies 
 6 levels. Workers are rented when jobs are waiting and returned when idle, and the
 tables go through S3.
 
-- **Cloud version:** a controller pod on RunPod rents RTX 5090 pods. Not run yet.
+- **Cloud version:** a controller pod on RunPod rents RTX 5090 pods.
 - **Local version:** the same scripts, with Docker containers instead of pods and the
   CPU solver, up to 4 pieces. It tests scheduling, scaling and recovery for free.
 
@@ -110,6 +110,16 @@ Found by running it:
   fails, the whole scheduler hangs for over a minute, so the names get a dummy address.
 - After a restart Slurm still believes in its old workers, so a restarted controller
   first switches them all off.
+
+## First run on RunPod (2026-12-23)
+
+KRPKR and the 19 tables under it, with up to 2 RTX 5090s:
+
+- 157 s from renting the first 5090 to returning the last. The two were on for 312 s in
+  total and working for 167 s of it (53%). They took 10 to 15 s to join.
+- 19 tables are byte-identical to the known good files. KRPKR has none; 42 of 42 sample
+  positions match Lichess.
+- The 5090s cost $0.12. The controller returned them and deleted itself.
 
 ## Test results (local version, 4 workers with 3 cores each)
 
