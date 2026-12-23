@@ -6,11 +6,12 @@ retrograde analysis. It started life as a Python engine (still in `python/`, and
 walked through in [`python/README.md`](python/README.md)); this is the C++
 rewrite, made much faster and extended onto the GPU.
 
-The headline GPU result: every distinct-piece, pawnless **5-piece endgame** —
-all 28 material combinations, 5.9 billion positions — solved to perfect play on
-rented GPUs, streamed to S3, and verified against an external tablebase with zero
-mismatches. The deepest forced mate found is **mate-in-107**, one of the longest
-known in this class of endgame.
+The headline GPU result: **every chess endgame with up to 5 pieces**, pawns
+included, solved to perfect play. That is 145 tables covering 26 billion legal
+positions. A Slurm cluster that rents its own GPUs solved the last 125 in 12 minutes
+on four RTX 5090s, for about $1 of GPU time. Every table was checked against
+the CPU solver or an external tablebase with zero mismatches, and the deepest forced
+win is **mate in 127**.
 
 ---
 
@@ -59,19 +60,22 @@ depth 4.
   numbers throughout, never as percentage speedups.
 
 **The GPU tablebase pipeline**
-- All **28 distinct-piece pawnless 5-piece endgames** solved to perfect play,
-  209,674,080 positions each, on rented RTX 4090s.
-- **Multi-GPU**: a fan-out script gives each GPU a disjoint slice of the work, so
-  N GPUs run at ~N× throughput. The 28-table batch finished in under an hour on a
-  4-GPU pod.
-- **Cloud-native**: infrastructure (S3 bucket, scoped IAM, GPU pod) is defined in
-  **Terraform**; each solved table streams straight to **S3**, versioned and
-  encrypted.
-- **Verified**: every table checked against the Lichess (Gaviota) tablebase API —
-  896/896 sampled positions match on exact category and distance-to-mate.
-- The generated tables load back into the engine, so the bot plays these endgames
-  perfectly. See [`FINDINGS.md`](FINDINGS.md) for the endgame results that fell
-  out of the tables (fortress draws, the mate-in-107, and more).
+- **All 145 endgames up to 5 pieces**: 26.2 billion legal positions, 67 GB of
+  tables, with promotions, en passant and identical pieces all handled.
+- **Slurm on rented GPUs**: each table is a job that waits for the smaller tables it
+  depends on. Slurm rents RTX 5090s when jobs are ready and returns them when idle.
+  In the largest run, four of them were busy 87% of the time.
+- **Built to recover**: finished tables are skipped and lost jobs run again. Local
+  tests killed workers and the controller mid-run, and all 35 tables still came out
+  byte-identical.
+- **Cloud infrastructure in Terraform**: the S3 bucket, a key limited to that bucket,
+  and the controller pod.
+- **Verified**: the 35 tables up to 4 pieces are byte-identical to the CPU solver's.
+  For the 110 with 5 pieces, 1,748 of 1,748 sampled positions match the Lichess
+  (Gaviota) tablebase on both result and distance to mate.
+- **Used by the engine**: it maps the files into memory and reads only the parts it
+  needs. See [`FINDINGS.md`](FINDINGS.md) for what the tables show about chess, such as
+  two pawns beating a queen in 124 moves.
 
 ---
 
@@ -113,7 +117,7 @@ Python side ([`python/README.md`](python/README.md)).
 generated tablebases, the engine skips the heuristic entirely and looks up the
 exact result — win/draw/loss and distance-to-mate. This both plays perfectly and
 prunes hard: in a K+R-vs-K endgame it settles the position in ~170 nodes where the
-heuristic search visits ~1.8 million.
+heuristic search visits ~2 million.
 
 ---
 
@@ -132,13 +136,20 @@ project builds it up in verified stages.
 **Indexing.** Every position maps to a dense integer and back. A naive scheme
 would need `64⁵` slots and explode at 5 pieces, so the index uses the
 **combinatorial number system** plus an 8-fold board-symmetry table — squeezing
-each 5-piece material down to ~210 million indices.
+a 5-piece material without pawns down to at most ~210 million indices. Pawns only
+move one way, which leaves just the left-right mirror, so those tables reach ~635
+million.
 
 **Solving.** One GPU thread per position runs the retrograde update; the whole
 table is swept over and over (a Jacobi iteration) until it converges. A CPU
-solver computes the same tables independently and the two are diffed
+solver computes the tables up to 4 pieces independently and the two are diffed
 position-by-position, so the GPU results are trusted before they're ever run at
 full scale.
+
+**Pawns.** A capture or promotion leads to another table, with fewer pieces or fewer
+pawns, so the tables form a dependency graph and that one is solved first. Within one
+table, pawns never move back. The solver therefore works through one pawn arrangement
+at a time, most advanced first, and every pawn move leads to something already final.
 
 **Optimization, measured on real hardware.** On an RTX 4090 the sweep kernel was
 tuned from a naive port at 9,872 ms down to 575 ms on the 4-piece benchmark — a
@@ -148,20 +159,32 @@ single 64-bit bitmask: an occupancy effect that only measurement caught, not
 static reasoning. Full numbers and the profiling notes are in
 [`cuda/PROFILING.md`](cuda/PROFILING.md).
 
-**Scaling out.** The multi-GPU fan-out and the Terraform-provisioned S3 pipeline
-(above) take it from one benchmark material to all 28, generated in the cloud and
-stored durably. The infrastructure and its design trade-offs are documented in
-[`cloud/README.md`](cloud/README.md).
+**Scaling out.** The same dependency graph becomes the Slurm job graph: 145 jobs and
+795 links between them. Tables that the most later work depends on go first, and each
+starts as soon as its own inputs are ready.
 
-<p align="center"><img src="docs/demo/fig3-pipeline.png" alt="Pipeline: CPU reference solver, host-side gates, CUDA sweep kernel, multi-GPU fan-out, S3, engine probing, verified against Lichess" width="820"></p>
+```mermaid
+flowchart LR
+    T[Terraform] --> C[Slurm controller<br/>145 jobs in dependency order]
+    C -->|rents and returns| W[RTX 5090 workers<br/>solve one table each]
+    W <-->|smaller tables in,<br/>finished tables out| S[(S3)]
+    S --> E[Chess engine]
+    S --> V[Checked against the CPU solver<br/>and Lichess]
+```
+
+How it works, what it costs and what stops a forgotten machine:
+[`cloud/slurm/README.md`](cloud/slurm/README.md).
 
 | | |
 |---|---|
-| Positions indexed / solved | 5.87 billion indexed, 4.33 billion legal |
-| GPU throughput | ~343 million positions/sec at 5-piece scale |
-| GPU vs. CPU | ~1,096× faster than the same sweep single-threaded on CPU |
-| Deepest mate | mate-in-107 (KBN vs. KN), matched to Gaviota exactly |
-| Verification | 28/28 materials, 896/896 sampled positions match Lichess |
+| Tables | 145: every material up to 5 pieces, 61 of them with pawns |
+| Positions | 33.6 billion indexed, 26.2 billion legal |
+| Largest run | 125 tables in 12 min 6 s on four RTX 5090s |
+| Total GPU time | 43 min of RTX 5090 for all 145, transfers included |
+| GPU throughput | 538 million positions/s on an RTX 5090, 343 million on an RTX 4090 (KQR vs. KR) |
+| GPU vs. CPU | ~1,096× faster than the same sweep single-threaded on CPU (RTX 4090, KQ vs. KR) |
+| Deepest mate | mate in 127 (KPP vs. KP); mate in 107 without pawns (KBN vs. KN). Both match Lichess |
+| Verification | 35 tables byte-identical to the CPU solver's; 1,748/1,748 samples from the other 110 match Lichess |
 
 ---
 
@@ -203,7 +226,7 @@ src/         engine sources + the CLI (chess.exe)
 tests/       perft + unit + host-side GPU-port gates (CTest, dependency-free)
 benchmarks/  timing harnesses (move-gen NPS, search NPS, tablebase generation)
 cuda/        CUDA kernels and gates + ROADMAP / PROFILING notes
-cloud/       Terraform + Docker + fan-out for multi-GPU generation to S3
+cloud/       Slurm cluster, Terraform and Docker for generating tables on rented GPUs
 web/         browser UI (index.html) + a stdlib Python bridge to the engine
 python/      the original Python engine — preserved as the project's origin
 ```
@@ -211,9 +234,10 @@ python/      the original Python engine — preserved as the project's origin
 ## Further reading
 
 - [`FINDINGS.md`](FINDINGS.md) — performance numbers and endgame results from the tablebases
-- [`docs/demo/visuals.html`](docs/demo/visuals.html) — four figures for presenting the project: a live retrograde-analysis animation, the kernel optimization steps, the pipeline, and solve time at scale (PNG exports alongside)
+- [`docs/demo/visuals.html`](docs/demo/visuals.html) — four figures about the first 28 tables: a live retrograde-analysis animation, the kernel optimization steps, the pipeline, and solve time at scale (PNG exports alongside)
 - [`cuda/PROFILING.md`](cuda/PROFILING.md) — GPU optimization log and profiling
-- [`cloud/README.md`](cloud/README.md) — the multi-GPU + S3 generation pipeline
+- [`cloud/slurm/README.md`](cloud/slurm/README.md) — the Slurm cluster: setup, recovery and results
+- [`cloud/README.md`](cloud/README.md) — all the cloud setups, including the earlier multi-GPU one
 - [`python/README.md`](python/README.md) — the original Python engine, feature by feature
 - [`docs/DESIGN.md`](docs/DESIGN.md) — architecture and the design-decision rationale
 - [`docs/COMMANDS.md`](docs/COMMANDS.md) — the complete command reference
