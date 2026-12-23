@@ -45,7 +45,17 @@ if ! command -v cmake >/dev/null || ! command -v ninja >/dev/null || ! command -
 fi
 # Before the slow steps, so that a mistyped name costs nothing.
 order=$(python3 cloud/slurm/tb_graph.py "$TARGET" | cut -d' ' -f1) && [ -n "$order" ] || stop "no such table: $TARGET"
-cmake -S . -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES="$arch" \
+# From architecture 100 up, nvcc 12.8 builds a sweep that goes wrong: a king move updates
+# by_color but not by_type, and KRK crashes (seen on a 5090; probably a compiler bug, see
+# cuda/PROFILING.md). Going through the older compute_89 front end gives correct code that
+# is still native to the new GPU, at no cost: KQKR takes 347 ms. Turning the compiler's
+# optimizer down also works but takes 940 ms.
+if [ "$arch" -ge 100 ]; then
+    target=(-DCMAKE_CUDA_ARCHITECTURES=OFF "-DCMAKE_CUDA_FLAGS=-gencode arch=compute_89,code=sm_$arch")
+else
+    target=(-DCMAKE_CUDA_ARCHITECTURES="$arch")
+fi
+cmake -S . -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release "${target[@]}" \
     >"$OUT/build.txt" 2>&1 || { tail -20 "$OUT/build.txt"; stop "configure failed"; }
 # -k 0: carry on past the first error, to see all of them in one paid session.
 cmake --build "$BUILD" -- -k 0 >>"$OUT/build.txt" 2>&1 ||

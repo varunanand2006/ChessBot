@@ -94,6 +94,9 @@ good ones (`known_tables.sha256`). KRPKR has none yet, so Lichess checks it afte
 If something fails, the script stops, says why and still packs the results. Running it
 again skips finished tables. No single step may take more than 30 minutes.
 
+On 2026-12-23 it passed on an RTX 5090 in about 2 minutes (numbers in
+`cuda/PROFILING.md`). The script avoids a wrong-code problem in nvcc 12.8 on that card.
+
 ## Run on multiple GPUs (RunPod → S3)
 
 From `terraform-runpod/`, with AWS credentials configured and a `RUNPOD_API_KEY`

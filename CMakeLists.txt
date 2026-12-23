@@ -138,14 +138,16 @@ add_subdirectory(benchmarks)
 # probes for nvcc WITHOUT hard-failing when it is absent — the difference
 # between "optional GPU support" and forcing every contributor to install CUDA.
 #
-# CMAKE_CUDA_ARCHITECTURES defaults to `native` (CMake >=3.24 auto-detects the
-# box's installed GPU). On an older CMake, or to cross-compile, pass it
-# explicitly, e.g. -DCMAKE_CUDA_ARCHITECTURES=89 for the RTX 4090 (Ada, sm_89).
+# CMAKE_CUDA_ARCHITECTURES defaults to 89: native code for the RTX 4090, and the
+# driver translates it for newer cards such as the 5090 (KQKR: 348 ms, against 347 ms
+# for native code). Not `native`, because nvcc 12.8 builds a sweep that crashes for
+# architecture 100 and up (see cloud/gpu_test.sh and cuda/PROFILING.md). Cards
+# older than the 40 series need it set, e.g. -DCMAKE_CUDA_ARCHITECTURES=86.
 include(CheckLanguage)
 check_language(CUDA)
 if(CMAKE_CUDA_COMPILER)
     if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
-        set(CMAKE_CUDA_ARCHITECTURES native)
+        set(CMAKE_CUDA_ARCHITECTURES 89)
     endif()
     enable_language(CUDA)
     message(STATUS "CUDA compiler found (${CMAKE_CUDA_COMPILER}); building cuda/ scaffold "

@@ -28,6 +28,35 @@ each optimization re-gated bit-exact vs `solve_sweep_comb`:
   ranked minor) gave 5.3×. The 256 B/thread stack array's occupancy cost and the
   O(ne) coord scans dominated. Measurement, not static analysis, set the real order.
 
+### RTX 5090 (CUDA 12.8, RunPod), 2026-12-23
+
+`cloud/gpu_test.sh KRPKR`: 20 tables on one card. 19 are byte-identical to known
+tables; KRPKR had none to compare with, and 42 of 42 sampled positions match Lichess.
+"Job" is the whole process: loading smaller tables, solving, writing the file.
+
+| Table | Positions | Passes | 4090 solve | 5090 solve | 5090 job |
+|---|---:|---:|---:|---:|---:|
+| KQKR | 3,494,568 | 65 | 575 ms | 347 ms | 0.9 s |
+| KQRKR | 209,674,080 | 37 | 22.6 s | 14.6 s | 16.1 s |
+| KRNKR | 209,674,080 | 66 | 34.5 s | 21.5 s | 23.9 s |
+| KRBKR | 209,674,080 | 118 | 64.7 s | 40.6 s | 42.9 s |
+| KRRKR | 104,837,040 | 59 | - | 10.6 s | 11.6 s |
+| KRPKR | 634,556,160 | 1,258 (over 24 slices) | - | 33.4 s | 39.4 s |
+
+- Classifying a 209.7 M position table takes 57-64 ms on the 5090. On one CPU thread of
+  the dev PC it took 185 s for KQRKR, and it was most of each job.
+- **Do not compile the sweep natively for architecture 100 or 120 with nvcc 12.8.** KRK
+  crashed on an out-of-range read: after a king move `by_color` was updated and `by_type`
+  was not. It is probably a compiler bug: the same code is correct with the optimizer
+  turned down (`-Xcicc -O1`) or through the compute_89 front end, but the cause is not
+  proven. KQKR, same card, all bit-exact:
+
+  | Build | KQKR |
+  |---|---:|
+  | `-gencode arch=compute_89,code=sm_120` (used by `gpu_test.sh`) | 347 ms |
+  | architecture 89, translated by the driver (CMake default) | 348 ms |
+  | architecture 120 with `-Xcicc -O1` | 940 ms |
+
 ### Phase 5 — the optimized sweep at full 5-man scale, all 28 distinct materials (2026-08-07/08)
 
 The same kernel run on the real target: every distinct-piece pawnless 5-man

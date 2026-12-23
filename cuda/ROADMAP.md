@@ -29,14 +29,14 @@ shared headers compile for both, a hello-kernel + a device↔host equality harne
   byte-for-byte what it was.
 - **On the rented box (the actual Phase 0 gate):**
   ```bash
-  cmake -B build                       # now prints "CUDA compiler found ... arch: native"
+  cmake -B build                       # now prints "CUDA compiler found ... arch(s): 89"
   cmake --build build --target cuda_hello
   ./build/cuda/cuda_hello              # prints device + peak GB/s, then PASS
   ctest --test-dir build -R cuda_hello # same, as the gate
   ncu --set full ./build/cuda/cuda_hello   # confirms profiling counters (ERR_NVGPUCTRPERM => bad host)
   ```
   Exit 0 / "PASS: host == device on all 1048576 values (CH_HD verified)" is the
-  gate. On CMake <3.24 pass `-DCMAKE_CUDA_ARCHITECTURES=89` (RTX 4090 = sm_89).
+  gate. The default is architecture 89 (RTX 4090); see `PROFILING.md` for the 5090.
 
 **Phase 1 — Index primitives** — 1a done (local); 1b written (on-box gate); 1c next
 Port `combinatorial` (binom → shrunk `__constant__`, rank/unrank as `CH_HD`), D4
