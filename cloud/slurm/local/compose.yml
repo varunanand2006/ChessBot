@@ -1,0 +1,53 @@
+# The whole cluster on this computer, for testing without renting anything: the same
+# scripts and the same calls, with stand-ins for RunPod (fake_cloud.py) and S3 (SeaweedFS).
+#
+# fake-cloud gets the Docker socket, which gives it full control of Docker on this
+# computer. The keys below protect nothing and exist only in this test.
+name: chess-tb
+x-aws: &aws
+  AWS_ACCESS_KEY_ID: local-test
+  AWS_SECRET_ACCESS_KEY: local-test-secret
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ENDPOINT_URL: http://s3:8333
+services:
+  s3:
+    image: chrislusf/seaweedfs
+    command: server -s3 -ip=s3 -dir=/data -master.volumeSizeLimitMB=1024
+    environment: *aws  # it accepts only this key
+    networks: [cluster]
+    volumes: [store:/data]
+  fake-cloud:
+    image: chess-tb-local
+    entrypoint: [python3, /opt/chess/cloud/slurm/local/fake_cloud.py]
+    init: true
+    environment: {<<: *aws, FAKE_RUNPOD_KEY: local-test}
+    networks: [cluster]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+  controller:
+    build: {context: ../../.., dockerfile: cloud/slurm/Dockerfile, target: local}
+    image: chess-tb-local
+    container_name: chess-tb-controller
+    command: controller
+    init: true
+    restart: always  # as RunPod does
+    depends_on: [s3, fake-cloud]
+    environment:
+      <<: *aws
+      RUNPOD_POD_ID: chess-tb-controller
+      TB_RUNPOD_API: http://fake-cloud:8000
+      TB_RUNPOD_KEY: local-test
+      TB_MUNGE_KEY: bG9jYWwtdGVzdC1vbmx5LWxvY2FsLXRlc3Qtb25seS1sb2NhbC10ZXN0LW9ubHk=
+      TB_STORE: s3://chess-tb/v1
+      TB_IMAGE: chess-tb-local
+      TB_SOLVER: cpu
+      TB_CPUS: 3
+      TB_MEMORY_MB: 4000
+      TB_IDLE_SECONDS: 30
+      TB_SUBMIT: ${TB_SUBMIT:-}
+    networks: {cluster: {aliases: [chess-tb-controller.runpod.internal]}}
+    volumes: ["state:/var/lib/tb"]
+networks:
+  cluster: {name: chess-tb}
+volumes:
+  store: {name: chess-tb-s3}
+  state: {name: chess-tb-controller}

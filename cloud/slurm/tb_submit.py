@@ -23,7 +23,7 @@ def main():
     args = ap.parse_args()
     wanted = with_needs(name_of(*sides(t)) for t in args.tables) if args.tables else all_tables(args.men)
 
-    done = Store(config()["store"]).tables()
+    done = Store(config()).tables()
     queue = subprocess.run(["squeue", "-h", "-o", "%j %A"], check=True, capture_output=True, text=True)
     jobs = dict(line.split() for line in queue.stdout.splitlines())
 

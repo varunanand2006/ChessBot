@@ -41,7 +41,9 @@ cheap interruptible instances reasonable.
 | `fanout.sh` | Fans one worker per GPU across a disjoint slice of the material list. |
 | `tb_batch.py` | The worker: for each material, skip if already present, else solve and upload. 5-piece → GPU sweep, ≤4-piece → CPU. Local dir or `s3://` destination. |
 | `gpu_test.sh` | Tests and times the solvers on one rented GPU (below). |
-| `slurm/` | Runs the tables as Slurm jobs with autoscaling workers; local for now. |
+| `slurm/` | Runs the tables as Slurm jobs on RTX 5090s that are rented when needed and returned when idle. Tested locally, not yet on RunPod. |
+| `terraform-slurm/` | For `slurm/`: the bucket, a key that can only use that bucket, and the controller pod. |
+| `known_tables.sha256` | Checksums of 64 verified tables. |
 | `Dockerfile` | Multi-stage worker image. CUDA `devel` compiles `chess` + `cuda_sweep_check`; `runtime` ships them + the AWS CLI. |
 | `terraform-runpod/` | RunPod GPU pod + an AWS S3 bucket and a scoped IAM user whose key is injected into the pod. |
 | `terraform/` | The all-AWS alternative: S3 bucket, least-privilege instance role, spot `g5.xlarge` that builds, runs, and self-terminates. |

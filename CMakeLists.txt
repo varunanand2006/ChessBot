@@ -51,9 +51,11 @@ target_compile_options(chess_warnings INTERFACE
 #              CPUs. Acceptable: this is a benchmark/portfolio build, run on
 #              the machine it is compiled on. The portable alternative would
 #              be -mpopcnt -mbmi2 (explicit ISA subset) at some tuning loss.
+#              CHESS_MARCH overrides it for container images, which run elsewhere.
+set(CHESS_MARCH native CACHE STRING "CPU to compile for (-march)")
 add_library(chess_flags_release INTERFACE)
 target_compile_options(chess_flags_release INTERFACE
-        $<$<CONFIG:Release>:-O3 -march=native>)
+        $<$<CONFIG:Release>:-O3 -march=${CHESS_MARCH}>)
 
 # --- Debug flags -----------------------------------------------------------
 # The spec asks for a sanitizer debug build. The WinLibs MinGW-w64 toolchain

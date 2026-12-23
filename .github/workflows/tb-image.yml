@@ -1,0 +1,22 @@
+# Builds the image that the RunPod controller and workers run, and stores it as
+# ghcr.io/<owner>/chess-tb. Started by hand: Actions > Tablebase image > Run workflow.
+name: Tablebase image
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/chess-tb
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -f cloud/slurm/Dockerfile --target cloud -t "$image:latest" -t "$image:$GITHUB_SHA" .
+          docker push --all-tags "$image"
