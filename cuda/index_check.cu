@@ -1,4 +1,4 @@
-// Phase 1 gate (primitives) — the combinatorial number system + D4 symmetry
+// Gate (primitives) — the combinatorial number system + D4 symmetry
 // run on the DEVICE and produce results bit-identical to the host.
 //
 // combinatorial.hpp and tb_symmetry.hpp are now CH_HD-annotated, so the SAME

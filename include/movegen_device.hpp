@@ -14,7 +14,7 @@
 // Everything else mirrors the host line-for-line. Because these are CH_HD, the
 // same functions run on the host, where test_movegen_device diffs their legal
 // move sets against movegen::generate_legal over full perft trees — a complete
-// local Phase 2 gate with no GPU. cuda/movegen_check.cu then confirms the device
+// local gate with no GPU. cuda/movegen_check.cu then confirms the device
 // reproduces the host result.
 
 #pragma once

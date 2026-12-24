@@ -13,12 +13,12 @@
 # report dtm=null on Lichess, so only the category is compared there.
 #
 # Usage (from the repo root):
-#   python python/verify_tablebase.py [N] [MATERIAL ...]
-#   e.g.  python python/verify_tablebase.py 25 KQK KRK KQKR
+#   python tools/verify_tablebase.py [N] [MATERIAL ...]
+#   e.g.  python tools/verify_tablebase.py 25 KQK KRK KQKR
 #
-#   For 5-man tables (generated on the GPU, never persisted), verify the CSV the
-#   solve/dump harness writes instead of shelling to the dense tbdump CLI:
-#   python python/verify_tablebase.py --csv KQRKR_dump.csv
+#   For 5-man tables, which `chess tbdump` cannot solve, verify the sample CSV that
+#   the GPU programs write:
+#   python tools/verify_tablebase.py --csv KQRKR_dump.csv
 #
 # Requires network access. Not part of the offline ctest suite.
 
@@ -53,9 +53,8 @@ def dump(material, n):
 
 
 def dump_file(path):
-    # 5-man: the table is generated on the GPU and never persisted, so the
-    # solve/dump harness (cuda_sweep_check) writes the sample CSV directly. Read
-    # those rows instead of shelling to the (dense, <=4-man) tbdump CLI.
+    # 5-man: solved on the GPU, by programs (cuda_sweep_check, cuda_pawn_sweep)
+    # that write the sample CSV themselves. Read those rows instead of shelling to the (dense, <=4-man) tbdump CLI.
     with open(path, "r") as f:
         return parse_rows(f.read())
 

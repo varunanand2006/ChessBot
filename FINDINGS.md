@@ -16,7 +16,7 @@ about chess. They cover all 145 endgames with up to 5 pieces, kings included.
 | Tablebases | all 145 materials up to 5 pieces, 43 min of RTX 5090 time in total |
 | Scale | 33.6 billion positions indexed, 26.2 billion legal |
 | Verification | up to 4 pieces: 35/35 tables byte-identical to the CPU solver's. 5 pieces: 1,748/1,748 sample positions from all 110 tables match Lichess (Gaviota) |
-| TB-probing in search | node reductions of ~12,000× (KRK d12), ~14,300× (KQK d12), ~18,500× (KQKR d10), ~860× (KPK d12) vs the heuristic |
+| TB-probing in search | node reductions of ~12,000× (KRK d12), ~14,800× (KQK d12), ~18,500× (KQKR d10), ~860× (KPK d12) vs the heuristic |
 
 ## Endgame findings
 

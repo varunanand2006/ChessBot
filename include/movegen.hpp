@@ -1,12 +1,12 @@
 // Move generation: pseudo-legal generation plus a make/unmake legality filter.
 //
-// Correctness-first design (per the phase plan): generate pseudo-legal moves,
+// Correctness-first design: generate pseudo-legal moves,
 // then keep only those that don't leave our own king in check by actually
 // making the move and testing. This filter handles pins and the awkward
 // en-passant discovered-check case for free — after the move is made, the
 // board reflects reality and is_attacked() sees any newly-exposed slider.
 // Pin-aware generation (skipping the make/unmake) is a later optimization; it
-// must reproduce these results exactly, which Step 8's perft will enforce.
+// must reproduce these results exactly, which perft enforces.
 
 #pragma once
 

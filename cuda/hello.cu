@@ -1,6 +1,6 @@
-// Phase 0 gate — CUDA scaffold smoke test.
+// Gate — CUDA scaffold smoke test.
 //
-// Proves three things before any real port work starts:
+// Proves three things that the other GPU programs rely on:
 //   1. The toolchain builds a .cu (nvcc + our C++20 host dialect) and launches a
 //      kernel on the rented box.
 //   2. The CH_HD macro works: the SAME free function compiles for host and
@@ -40,10 +40,10 @@
 // --- The shared function under test ----------------------------------------
 // A deterministic integer mix (SplitMix64's finalizer). Nothing chess-specific;
 // it just has to be non-trivial arithmetic that must come out bit-identical on
-// host and device — a stand-in for the index/rank arithmetic Phase 1 ports with
+// host and device — a stand-in for the index/rank arithmetic that uses
 // this exact CH_HD annotation. If host and device ever disagreed here (e.g. a
 // stray fast-math flag reassociating integer ops), the port's bit-exact oracle
-// diffing would be meaningless, so we pin it down at Phase 0.
+// diffing would be meaningless, so we pin it down first.
 CH_HD uint64_t mix64(uint64_t x) {
     x += 0x9E3779B97F4A7C15ull;
     x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;

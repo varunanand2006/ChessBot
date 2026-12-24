@@ -15,8 +15,8 @@
 // places, and "host-mirror == real CombIndex" is checked exhaustively on CPU.
 //
 // The host fills these structs from a CombIndex via CombIndex::fill_device();
-// the raw arrays are exactly what the kernel uploads to __constant__/global
-// memory later (a Phase 4 change — for now they are ordinary device pointers).
+// the raw arrays are exactly what the kernel uploads, as ordinary
+// device pointers.
 
 #pragma once
 

@@ -4,11 +4,11 @@
 add_executable(bench bench.cpp)
 target_link_libraries(bench PRIVATE chess_engine chess_project_options)
 
-# Phase 2 tablebase generation baseline + WDL/DTM stats.
+# Tablebase generation baseline + WDL/DTM stats.
 add_executable(tb_bench tb_bench.cpp)
 target_link_libraries(tb_bench PRIVATE chess_engine chess_project_options)
 
-# Phase 4: search node-count reduction from tablebase probing.
+# Search node-count reduction from tablebase probing.
 add_executable(tb_probe_bench tb_probe_bench.cpp)
 target_link_libraries(tb_probe_bench PRIVATE chess_engine chess_project_options)
 

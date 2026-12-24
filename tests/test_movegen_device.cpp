@@ -1,4 +1,4 @@
-// Phase 2 gate (host half) — the DEVICE-shaped move generator
+// Gate (host half) — the DEVICE-shaped move generator
 // (movegen_dev::generate_legal over Position + slider::DeviceSliders, in
 // movegen_device.hpp) produces the SAME legal move set as the authoritative
 // movegen::generate_legal, at every node of full perft trees.
@@ -7,7 +7,7 @@
 // reference over the standard perft positions (startpos, Kiwipete, positions
 // 3/4/5) — which exercise castling, en passant, and promotions, the parts most
 // likely to diverge — plus a pawnless endgame like the sweep actually uses. A
-// full local Phase 2 gate with no GPU; cuda/movegen_check.cu confirms the device
+// full local gate with no GPU; cuda/movegen_check.cu confirms the device
 // reproduces this host result.
 //
 // At each node: sort both legal move lists and require them identical. The tree

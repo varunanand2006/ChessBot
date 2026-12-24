@@ -1,4 +1,4 @@
-// Step 5.1 gate: the combinatorial number system primitive (combo::binom +
+// Gate: the combinatorial number system primitive (combo::binom +
 // rank/unrank of k-subsets) is a correct bijection. Pure math — zero chess.
 //
 // Checks (no recalled constants except a few textbook binomials as an anchor):

@@ -1,4 +1,4 @@
-// Phase 4 measurement — what tablebase probing buys the search.
+// What tablebase probing buys the search.
 //
 // For each endgame, run a fixed-depth search twice: once with the heuristic
 // evaluation only, once with tablebase probing on. A probe returns the exact

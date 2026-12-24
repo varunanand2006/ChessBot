@@ -22,8 +22,8 @@ ports to the device largely verbatim.
 - **CPU side** — a C++ chess engine: bitboard move generation, alpha-beta
   search, handcrafted (Texel-tuned) evaluation.
 - **GPU side** — CUDA-generated endgame tablebases using retrograde analysis: a
-  dense sweep over an integer-indexed position space, iterated to convergence. A
-  bandwidth-bound frontier BFS expressed as a Jacobi iteration.
+  dense sweep over an integer-indexed position space, repeated until nothing changes
+  (a Jacobi iteration).
 
 Two alternatives were considered and deliberately rejected:
 
@@ -70,7 +70,7 @@ reference.
 
 ---
 
-## The engine (Phase 1)
+## The engine
 
 A bitboard engine verified by perft to exact node counts on the standard
 position set (startpos→6 = 119,060,324; Kiwipete→5 = 193,690,690; positions
@@ -112,7 +112,7 @@ nodes/sec** aggregate in full alpha-beta search (single-threaded, TB off).
 - **Evaluation** (White-relative): material + piece-square tables + in-check
   penalty + an endgame king-distance term. The blended Texel values in
   `src/eval_tables.inc` are **generated** from the Python constants by
-  `python/gen_eval_tables.py` (byte-for-byte, no hand transcription).
+  `archive/python-engine/gen_eval_tables.py` (byte-for-byte, no hand transcription).
 - **Search:** iterative-deepening alpha-beta as explicit White(max)/Black(min)
   branches over the White-relative eval; a transposition table with
   exact/lower/upper bounds; quiescence search over captures with side-aware
@@ -129,7 +129,7 @@ nodes/sec** aggregate in full alpha-beta search (single-threaded, TB off).
 
 ## Endgame tablebases
 
-### CPU retrograde analysis (Phase 2) — the correctness oracle
+### CPU retrograde analysis — the correctness oracle
 
 Single-threaded CPU retrograde analysis serves as both the correctness oracle
 and the performance baseline for the GPU phase.
@@ -152,7 +152,7 @@ and the performance baseline for the GPU phase.
   yields true distance-to-mate across material boundaries, not
   distance-to-conversion.
 
-### Combinatorial indexer (Phase 2.5) — making 5-man feasible
+### Combinatorial indexer — making 5-man feasible
 
 The dense `64ⁿ` index is ~134 MB at 4 men and explodes at 5. An **arithmetic
 combinatorial** index replaces it so that 5-man (and identical pieces) become
@@ -179,11 +179,12 @@ exact arithmetic.
   dense solver (KQKR: all 2,467,122 positions, mate-in-35). The single-threaded
   cost (~10.5 min for KQKR) is exactly why the full 5-man solve runs on the GPU.
 
-### GPU retrograde sweep (Phases 3–5) — validated on an RTX 4090
+### GPU retrograde sweep
 
 The GPU sweep is correct, optimized on real hardware, and run at full 5-man
 scale. Full numbers are in [`../cuda/PROFILING.md`](../cuda/PROFILING.md); the
-phase-by-phase gates are in [`../cuda/ROADMAP.md`](../cuda/ROADMAP.md).
+step-by-step log of the port is in
+[`../archive/cuda-port/ROADMAP.md`](../archive/cuda-port/ROADMAP.md).
 
 - **Correctness:** the device sweep is bit-exact against the CPU oracle on all
   3,494,568 KQKR comb positions (mate-in-35). Every device stage — index,
@@ -195,18 +196,50 @@ phase-by-phase gates are in [`../cuda/ROADMAP.md`](../cuda/ROADMAP.md).
   array with a single 64-bit bitmask: an occupancy effect that only measurement
   caught, which static reasoning had ranked minor. This is the project's clearest
   illustration of why performance claims are measured, not argued.
-- **Full 5-man:** all 28 distinct-piece pawnless 5-man materials (209,674,080
-  comb positions each) solved on the GPU and verified 28/28 against the Lichess
-  (Gaviota DTM) API — 896/896 sampled positions, zero mismatches. Depth range
-  mate-in-5 to mate-in-107 (KBN vs KN, one of the deepest known pawnless 5-man
-  mates), matched to Gaviota exactly.
+- **Identical pieces** (KRR vs K, KBB vs KN, …): a capture is found by a piece group
+  holding fewer pieces than the material says, not by a bitboard going empty, which
+  would miss the loss of one of two rooks.
+- **Full 5-man:** all 60 pawnless 5-man materials are solved, up to mate in 107 (KBN vs
+  KN). Sampled positions of every table match Lichess (Gaviota).
+
+### Pawns
+
+Pawns only move one way, which changes three things:
+
+- **Index** (`tb_pawn_index`): only the left-right mirror is left of the 8 symmetries.
+  The pawns are the top digit of the index, so each pawn arrangement is one contiguous
+  slice of the table.
+- **Solving** (`tb_pawn_solve` on the CPU, `tb_pawn_sweep_device.hpp` and
+  `cuda/pawn_sweep.cu` on the GPU): slices are solved one at a time, most advanced pawns
+  first, so every pawn move leads to something already final. One kernel folds all
+  captures, promotions and pawn moves into a single number per position; the other
+  repeats only the quiet moves of the other pieces.
+- **En passant** is not stored in the table. It only matters on the move after a double
+  step, so the solver and the probe look one move further there.
+
+All 61 materials with pawns up to 5 pieces are solved, up to mate in 127 (KPP vs KP).
+
+### Saved tables
+
+`tb_disk` writes a 128-byte header (material, size, layout, checksum) followed by one
+`int16` per position. The engine maps a file into memory, so only the parts it reads are
+loaded.
+
+### All 145 tables
+
+A capture or promotion leads to another table, which has to be solved first. On the
+cluster each table is a Slurm job that depends on those jobs, and tables move through S3:
+see [`../cloud/slurm/README.md`](../cloud/slurm/README.md). The 35 tables up to 4 pieces
+are byte-identical to the CPU solver's; 1,748 of 1,748 sampled positions from the 110
+with 5 pieces match Lichess.
 
 ### Tablebase probing in search
 
 At a search node whose material is a generated table, the engine returns the
 exact WDL + DTM result as a cutoff instead of the heuristic. Node reductions at
-fixed depth: KRK ~10,900×, KQK ~19,900×, KQKR ~18,500×. Probing is off by default
-so ordinary play and tests never pay the lazy build cost.
+fixed depth: KRK ~12,000×, KQK ~14,800×, KQKR ~18,500×, KPK ~860×. Any saved table in
+`CHESS_TB_DIR` can be used, pawns included. Probing is off unless that is set, so
+ordinary play and tests never pay for building or loading tables.
 
 ---
 
@@ -214,31 +247,20 @@ so ordinary play and tests never pay the lazy build cost.
 
 | Area | State |
 |---|---|
-| Phase 1 — C++ engine core | Complete; perft exact on the full standard set; ~21 M nodes/s |
+| Engine core | Complete; perft exact on the full standard set; ~21 M nodes/s |
 | Search + evaluation | Complete; ~3.5 M nodes/s; faithful Python port, data-oriented hot path |
-| Phase 2 — CPU tablebase (3- & 4-man) | Complete; two independent solvers agree; KQKR mate-in-35 |
-| Phase 2.5 — combinatorial 5-man indexer | Complete; validated vs the dense oracle |
-| Phases 3–5 — GPU sweep + full 5-man | Complete on an RTX 4090; 28/28 materials verified vs Lichess |
-| Tablebase probing in search | Complete (off by default) |
+| CPU tablebases | Complete up to 4 pieces, pawns and identical pieces included; the reference for the GPU |
+| GPU tablebases | Complete; all 145 materials up to 5 pieces, checked against the CPU solver or Lichess |
+| Saved tables and probing | Complete; pawns and en passant included |
+| Cloud generation | Complete; Slurm cluster on RunPod with tables in S3 |
 
-## Roadmap / future work
+## Possible future work
 
-- **Persist + probe a GPU-generated 5-man table** — the tables are currently
-  generated, verified, then freed. A disk format plus a probe loader would wire a
-  GPU-generated 5-man table into the engine's search.
-- **Identical-piece 5-man** (KRR vs K, KBB vs KN, …) — the solvers now support
-  them: a capture is a piece group holding fewer pieces than the material says.
-  Verified on the CPU at 4-man and on two 5-man (KQQQK, KQQKN). The other 30 still have
-  to be generated, and the updated kernel has not been run on a GPU yet.
-- **Frontier work-list** — the current sweep recomputes all live nodes every pass
-  even after they settle. Re-processing only nodes whose predecessors changed
-  (a true retrograde frontier BFS) is the next GPU optimization.
-- **True DRAM bandwidth** — re-run the profiler on a counter-enabled host to
-  capture the `dram__throughput` the rented pod's locked counters couldn't.
-- **Pawn coverage** — a CPU solver covers every pawn endgame up to 4 men, with
-  promotions and en passant, one pawn configuration at a time. The GPU version
-  (`tb_pawn_sweep_device.hpp`, `cuda/pawn_sweep.cu`) is written and its kernel code
-  passes on the host, but it has not been compiled by nvcc or run on a GPU. Still
-  to do after that: probing pawn tables from the search.
-- **UCI protocol** — so the engine can run in any chess GUI or play online; the
-  current `chess play` is a simple built-in text driver.
+- **Work only on changing positions** — the sweep recomputes every live position,
+  settled or not, on each pass. Recomputing only those whose successors changed (a true
+  retrograde frontier) is the next GPU optimization.
+- **True DRAM bandwidth** — re-run the profiler on a machine that allows the GPU's
+  counters, which the rented pods lock.
+- **Measured playing strength** — the engine's rating has not been measured in matches.
+- **UCI protocol** — so the engine can run in any chess GUI or play online; for now it
+  has the web UI and `chess play`.

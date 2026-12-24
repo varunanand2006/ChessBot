@@ -1,4 +1,4 @@
-// Step 5 gate: encode/decode round-trips for all move types, including all
+// Gate: encode/decode round-trips for all move types, including all
 // four promotions (and promotion-captures).
 
 #include <cstdio>

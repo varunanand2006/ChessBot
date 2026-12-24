@@ -1,4 +1,5 @@
-// Phase 2 / Step 2.2 — retrograde DTM solver for a 3-man endgame.
+// Retrograde DTM solvers on the CPU for pawnless endgames (tb_pawn_solve.hpp has
+// the pawn version). The dense ones are practical up to 4 men.
 //
 // Value encoding (mate-score, from the side-to-move's perspective), int16:
 //     v == 0  : draw
@@ -9,7 +10,7 @@
 // Two solvers are provided and must agree exactly (the correctness gate):
 //   * solve_sweep — iterated negamax fixpoint: each pass recomputes every
 //     position's value as max over legal moves of "age(-child)". This is the
-//     dense-sweep-to-convergence shape the CUDA phase implements on the GPU.
+//     dense-sweep-to-convergence shape the CUDA kernel runs on the GPU.
 //   * solve_bfs   — textbook win/loss retrograde BFS by distance over the
 //     REVERSE move graph. A structurally different algorithm, so agreement
 //     between the two is strong evidence both are correct.
@@ -52,7 +53,7 @@ Table solve_bfs(const Index& idx);
 // place, iterated to a fixpoint. This is what makes 5-man feasible: the
 // materialized forward graph the dense solvers build is billions of edges (tens
 // of GB) at 5 men, whereas this stores nothing per edge. It is also the
-// single-thread CPU baseline the CUDA sweep will be measured against.
+// single-thread CPU baseline the CUDA sweep is measured against.
 //
 // Identical pieces are fine (see captured_extra). Capture-exit boundary values
 // come from the sub-materials, solved by the dense solve_sweep (they are 4-man

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Phase 4 profiling — run ON THE GPU BOX after building cuda_sweep_check.
+# Profiling — run ON THE GPU BOX after building cuda_sweep_check.
 #
 # Produces the headline number (achieved DRAM bandwidth) three ways, cheapest
 # first: the harness's own estimate, targeted ncu metrics to stdout, and a full
 # Nsight Compute report file to open in the UI. See cuda/PROFILING.md for what
-# each metric means and the optimization decision loop.
+# each metric means and what to do about it.
 #
 # Usage:  cuda/profile.sh [MATERIAL]      (default KQKR)
 #   e.g.  cuda/profile.sh KQKR
 #
 # Requires root/CAP_SYS_ADMIN for ncu hardware counters (ERR_NVGPUCTRPERM
-# otherwise — see the GPU rental notes). Confirm with:  ncu --version
+# otherwise, as on RunPod). Confirm with:  ncu --version
 set -euo pipefail
 
 BIN=./build/cuda/cuda_sweep_check

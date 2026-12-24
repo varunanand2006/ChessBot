@@ -2,8 +2,8 @@
 
 A chess engine that plays at roughly **2000 ELO**, written in data-oriented
 C++20, plus a **CUDA** component that generates endgame tablebases on the GPU by
-retrograde analysis. It started life as a Python engine (still in `python/`, and
-walked through in [`python/README.md`](python/README.md)); this is the C++
+retrograde analysis. It started life as a Python engine (now in the archive, and
+walked through in [`archive/python-engine/README.md`](archive/python-engine/README.md)); this is the C++
 rewrite, made much faster and extended onto the GPU.
 
 The headline GPU result: **every chess endgame with up to 5 pieces**, pawns
@@ -111,7 +111,7 @@ tables** that reward good squares (knights in the center, rooks on open files, a
 castled king in the middlegame but a central king in the endgame). The table
 values were **Texel-tuned**: fit to hundreds of thousands of real positions by
 gradient descent rather than set by hand. The full tuning pipeline lives on the
-Python side ([`python/README.md`](python/README.md)).
+Python side ([`archive/python-engine/README.md`](archive/python-engine/README.md)).
 
 **Endgame tablebases — perfect play, no search.** When the position is one of the
 generated tablebases, the engine skips the heuristic entirely and looks up the
@@ -216,7 +216,7 @@ The correctness story is that the GPU code is a `__host__ __device__` port of th
 verified CPU code: every device stage is diffed against the CPU oracle on the host
 (no GPU needed) before it's trusted on hardware.
 [`docs/COMMANDS.md`](docs/COMMANDS.md) has the exhaustive command list;
-[`cuda/ROADMAP.md`](cuda/ROADMAP.md) has the phase-by-phase gates.
+[`docs/DESIGN.md`](docs/DESIGN.md) explains how each part is checked.
 
 ## Repo layout
 
@@ -225,10 +225,11 @@ include/     C++ engine headers (board, movegen, search, eval, tablebase, indexi
 src/         engine sources + the CLI (chess.exe)
 tests/       perft + unit + host-side GPU-port gates (CTest, dependency-free)
 benchmarks/  timing harnesses (move-gen NPS, search NPS, tablebase generation)
-cuda/        CUDA kernels and gates + ROADMAP / PROFILING notes
+cuda/        CUDA kernels, their GPU checks and the profiling notes
 cloud/       Slurm cluster, Terraform and Docker for generating tables on rented GPUs
 web/         browser UI (index.html) + a stdlib Python bridge to the engine
-python/      the original Python engine — preserved as the project's origin
+tools/       checks tables against the Lichess tablebase
+archive/     the original Python engine, its Texel tuning, and the first cloud setup
 ```
 
 ## Further reading
@@ -237,7 +238,7 @@ python/      the original Python engine — preserved as the project's origin
 - [`docs/demo/visuals.html`](docs/demo/visuals.html) — four figures about the first 28 tables: a live retrograde-analysis animation, the kernel optimization steps, the pipeline, and solve time at scale (PNG exports alongside)
 - [`cuda/PROFILING.md`](cuda/PROFILING.md) — GPU optimization log and profiling
 - [`cloud/slurm/README.md`](cloud/slurm/README.md) — the Slurm cluster: setup, recovery and results
-- [`cloud/README.md`](cloud/README.md) — all the cloud setups, including the earlier multi-GPU one
-- [`python/README.md`](python/README.md) — the original Python engine, feature by feature
+- [`cloud/README.md`](cloud/README.md) — everything in `cloud/`, and how to test the solvers on one GPU
+- [`archive/README.md`](archive/README.md) — the original Python engine, feature by feature, and other earlier parts
 - [`docs/DESIGN.md`](docs/DESIGN.md) — architecture and the design-decision rationale
 - [`docs/COMMANDS.md`](docs/COMMANDS.md) — the complete command reference

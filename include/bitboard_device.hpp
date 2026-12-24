@@ -1,9 +1,9 @@
 // Device-callable bitboard iteration helpers.
 //
-// bitboard.hpp uses std::popcount / std::countr_zero — great on the host, but
-// those are not available in CUDA device code. These CH_HD wrappers select the
-// GPU intrinsics (__popcll / __ffsll) when compiling for the device and the
-// std:: versions otherwise, so the same movegen code iterates bitboards on both
+// bitboard.hpp uses std::countr_zero — great on the host, but it is not available in
+// CUDA device code. These CH_HD wrappers select the
+// GPU intrinsic (__ffsll) when compiling for the device and the
+// std:: version otherwise, so the same movegen code iterates bitboards on both
 // sides. Behaviour is identical to bitboard.hpp on the host.
 
 #pragma once
@@ -16,14 +16,6 @@
 #if !defined(__CUDA_ARCH__)
 #include <bit>
 #endif
-
-CH_HD inline int popcount_dev(Bitboard b) {
-#if defined(__CUDA_ARCH__)
-    return __popcll(static_cast<unsigned long long>(b));
-#else
-    return std::popcount(b);
-#endif
-}
 
 // Index of the least-significant set bit (0..63). UB if b == 0 — callers guard
 // via the while(bb) pop loops, exactly as bitboard.hpp requires.

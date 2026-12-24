@@ -1,4 +1,4 @@
-// Phase 2 gate: tb::Index is a bijection between dense indices and symmetry
+// Gate: tb::Index is a bijection between dense indices and symmetry
 // equivalence classes of legal positions, for pawnless materials.
 //
 // Generalized to any pawnless material (2 kings + extra pieces, which may be

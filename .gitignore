@@ -30,7 +30,7 @@ __pycache__/
 # --- Downloaded assets ---
 pieces/
 
-# --- Terraform (cloud/terraform) ---
+# --- Terraform ---
 # Never commit provider caches or state; state can hold sensitive values and is
 # environment-specific. The .example tfvars is tracked; real tfvars are not.
 .terraform/

@@ -5,7 +5,7 @@
 // en-passant file. Because XOR is its own inverse, the key updates
 // incrementally in make/unmake by XORing only the squares that changed.
 //
-// Phase 1 has no transposition table yet, but the key is introduced now as a
+// The transposition table and repetition detection use the key. It is also a
 // cheap correctness invariant: after any make(), the incrementally-maintained
 // key must equal a from-scratch recomputation. A mismatch is an immediate,
 // loud signal that make/unmake touched state inconsistently — far easier to

@@ -3,14 +3,14 @@
 This directory holds the original chess engine, written from scratch in Python
 (~1600 ELO): a terminal interface, a Pygame GUI, and a Texel-tuning pipeline for
 the evaluation. It is the starting point the C++/CUDA project in the repo root
-grew out of, preserved unchanged — the C++ engine mirrors its architecture, made
+grew out of. The engine itself is unchanged — the C++ engine mirrors its architecture, made
 bitboard-idiomatic and much faster.
 
 The sections below document each feature in the order it was added, with the
 purpose and the speed/strength tradeoff of each — the chain of ideas that turns a
 naive exhaustive search into a ~1600 ELO engine.
 
-> Paths below are relative to this `python/` directory.
+> Paths below are relative to this directory.
 
 ## Quick start
 
@@ -48,7 +48,6 @@ engine still runs at full PyPy speed.
 | `gui.py` | Pygame GUI — PNG piece images, move selection, threaded engine |
 | `download_pieces.py` | Downloads the Wikimedia Commons chess piece PNG set |
 | `gen_eval_tables.py` | Emits the C++ engine's eval tables from these constants |
-| `verify_tablebase.py` | Checks generated tablebases against the Lichess API |
 | `texel_*.py` | The Texel-tuning pipeline (data generation + training) |
 
 ## How it works
@@ -242,8 +241,8 @@ The tuning pipeline requires Stockfish, ~200k positions, and several hours of co
 **Running the pipeline:**
 
 ```bash
-# Install dependencies
-pip install torch chess zstandard numpy
+# Install dependencies (PyTorch, python-chess, zstandard, NumPy, and Pygame for the GUI)
+pip install -r requirements.txt
 
 # Generate self-play data (~2–3 hours)
 python texel_generate.py --stockfish "path/to/stockfish" --positions 200000

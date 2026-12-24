@@ -1,4 +1,4 @@
-// Phase 2 / Step 2.2 gate: the retrograde DTM solver is correct.
+// Gate: the retrograde DTM solver is correct.
 //
 // Primary check: the two independent solvers (iterated negamax sweep vs.
 // win/loss BFS over the reverse graph) must agree on the value of EVERY

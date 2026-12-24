@@ -1,4 +1,4 @@
-// Step 2 gate: FEN must round-trip byte-exactly on startpos, Kiwipete, and a
+// Gate: FEN must round-trip byte-exactly on startpos, Kiwipete, and a
 // position with an en-passant target square.
 //
 // Round-trip == set_fen(parse) followed by to_fen(serialize) reproduces the

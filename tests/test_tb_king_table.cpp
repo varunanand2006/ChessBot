@@ -1,4 +1,4 @@
-// Step 5.2 gate: the king-anchored canonical king-pair table (tb::KingTable)
+// Gate: the king-anchored canonical king-pair table (tb::KingTable)
 // folds king pairs by the SAME symmetry as the already-verified tb::Index — so
 // the combinatorial index inherits a symmetry we trust.
 //

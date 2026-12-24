@@ -1,4 +1,4 @@
-// Step 8 gate: perft must exactly match the published reference counts.
+// Gate: perft must exactly match the published reference counts.
 //
 // Reference values are from the Chess Programming Wiki "Perft Results" page:
 //   https://www.chessprogramming.org/Perft_Results

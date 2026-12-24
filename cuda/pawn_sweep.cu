@@ -6,7 +6,7 @@
 // file uploads the child tables, runs the slices in order and checks the result:
 //   * up to 4 men: bit-exact against the CPU solver (MaterialTables), unless
 //     CHESS_TB_VERIFY=0. For KPKP that check keeps the GPU idle for 2 minutes.
-//   * always: writes <MATERIAL>_dump.csv for python/verify_tablebase.py --csv
+//   * always: writes <MATERIAL>_dump.csv for tools/verify_tablebase.py --csv
 //     (Lichess).
 //
 // Child tables are read from CHESS_TB_DIR, and a missing one is an error (KRPKR
@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
             emit(static_cast<uint64_t>(k) * N / static_cast<uint64_t>(samples) + static_cast<uint64_t>(k & 1));
         if (deep_win < N)  emit(deep_win);
         if (deep_loss < N) emit(deep_loss);
-        std::printf("  verify: python python/verify_tablebase.py --csv %s\n", csv_path.c_str());
+        std::printf("  verify: python tools/verify_tablebase.py --csv %s\n", csv_path.c_str());
     }
 
     if (const char* out = std::getenv("CHESS_TB_OUT"); out && *out) {

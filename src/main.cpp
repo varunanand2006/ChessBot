@@ -1,9 +1,10 @@
 // Chess engine driver.
 //
-// Phase 1 exposes a perft CLI — the tool used to validate move generation:
-//   chess perft  <depth> [FEN...]   leaf-node count at depth
-//   chess divide <depth> [FEN...]   per-root-move subtotals (debugging)
-// FEN may be given as the remaining args (unquoted, space-separated); if
+// One program with a subcommand for each job: perft and divide (move generation
+// checks), search and play, the tablebase tools (tb, tbdump, tbsave, tbload), and
+// api, which the web UI talks to. Run it without arguments for the list;
+// docs/COMMANDS.md has examples.
+// A FEN may be given as the remaining args (unquoted, space-separated); if
 // omitted, the standard start position is used.
 
 #include <algorithm>

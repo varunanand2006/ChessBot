@@ -1,4 +1,4 @@
-// Phase 1c gate (device half) — comb_encode / comb_decode run in a CUDA kernel
+// Gate (device half) — comb_encode / comb_decode run in a CUDA kernel
 // produce exactly what the host tb::CombIndex does.
 //
 // The host half (tests/test_tb_comb_index_device.cpp) already proves the

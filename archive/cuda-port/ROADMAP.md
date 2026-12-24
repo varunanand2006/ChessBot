@@ -1,5 +1,11 @@
 # CUDA Port Roadmap — GPU retrograde tablebase sweep
 
+> **Archived.** This is the log kept during the GPU port in August 2026, and its "next"
+> and "pending" are from then. Everything in it was finished, and pawns, identical pieces
+> and saved tables came later. For the current state see
+> [`docs/DESIGN.md`](../../docs/DESIGN.md) and
+> [`cuda/PROFILING.md`](../../cuda/PROFILING.md).
+
 **Goal:** run the endgame-tablebase retrograde sweep on the GPU. The kernel is the
 CPU `solve_sweep_comb` inner loop, parallelized one thread per position, iterated
 to convergence. Target metric = achieved memory bandwidth (Nsight Compute),

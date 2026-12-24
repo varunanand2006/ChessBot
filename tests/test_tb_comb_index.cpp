@@ -1,4 +1,4 @@
-// Step 5.3 gate: the combinatorial position index (tb::CombIndex) is a correct
+// Gate: the combinatorial position index (tb::CombIndex) is a correct
 // bijection, and — where both are defined — represents every legal position that
 // the already-verified dense tb::Index does, with no collisions.
 //

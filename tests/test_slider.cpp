@@ -1,4 +1,4 @@
-// Step 4 gate (MANDATORY): the magic-bitboard rook/bishop attacks must agree
+// Gate (MANDATORY): the magic-bitboard rook/bishop attacks must agree
 // with the slow ray-walking reference on all 64 squares across 10,000 random
 // occupancy masks each, for both pieces. Incorrect magics fail silently and
 // surface as plausible-looking bugs far downstream, so this gate is strict.

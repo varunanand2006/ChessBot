@@ -1,4 +1,4 @@
-// Phase 2 gate (device half) — movegen_dev::generate_legal run in a CUDA kernel
+// Gate (device half) — movegen_dev::generate_legal run in a CUDA kernel
 // produces the same legal move set as the host movegen::generate_legal, over
 // real tablebase positions (decoded from CombIndex).
 //

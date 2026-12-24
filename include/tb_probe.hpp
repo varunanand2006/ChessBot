@@ -1,4 +1,4 @@
-// Tablebase probing for the search (Phase 4 hookup).
+// Tablebase probing for the search.
 //
 // At a search leaf whose material is small enough to have a generated table,
 // the exact endgame result replaces the heuristic evaluation. This module is

@@ -1,5 +1,5 @@
-// Step 7 gate: legal move generation compiles and produces moves. Full
-// correctness is verified by perft in Step 8; here we only sanity-check that
+// Gate: legal move generation compiles and produces moves. Full
+// correctness is verified by perft; here we only sanity-check that
 // generation runs, restores the board, and gets the obvious cases right.
 
 #include <cstdio>
@@ -60,7 +60,7 @@ int main() {
     expect("startpos == 20", n_start == 20);
 
     // Produce moves for the other standard positions (counts printed for eyeball
-    // review; Step 8 checks them against the wiki). Just require > 0 and a valid
+    // review; perft checks them against the wiki). Just require > 0 and a valid
     // board round-trip, which legal_count already asserts.
     struct Case { std::string_view name, fen; };
     const Case cases[] = {
@@ -81,7 +81,7 @@ int main() {
         Position pos; set_fen(pos, "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
         MoveList list; movegen::generate_legal(pos, list);
         bool has_ep = false;
-        for (Move m : list) if (is_en_passant(m)) has_ep = true;
+        for (Move m : list) if (move_flag(m) == MoveFlag::EnPassant) has_ep = true;
         expect("en passant generated", has_ep);
     }
     // Castling available for both sides on an open back rank.

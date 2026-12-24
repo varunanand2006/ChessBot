@@ -1,6 +1,6 @@
 // Static evaluation — a direct port of the Python engine's handcrafted +
-// Texel-blended evaluation (python/search.py `evaluate`, python/constants.py
-// piece values & piece-square tables).
+// Texel-blended evaluation (search.py `evaluate` and constants.py in
+// archive/python-engine/: piece values & piece-square tables).
 //
 // Convention (same as the Python engine and the search that consumes it):
 // the score is always from WHITE's perspective — positive favours White,
@@ -10,7 +10,7 @@
 // Terms: material + piece-square tables + a small in-check penalty + an
 // endgame king-distance term (drive the losing king toward a corner). The
 // blended values live in src/eval_tables.inc, generated from the Python
-// constants by python/gen_eval_tables.py so they match byte-for-byte.
+// constants by gen_eval_tables.py there, so they match byte-for-byte.
 
 #pragma once
 

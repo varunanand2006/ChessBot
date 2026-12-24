@@ -1,4 +1,4 @@
-// Host-side setup for the device retrograde sweep (Phase 3).
+// Host-side setup for the device retrograde sweep.
 //
 // The kernels (tb_sweep_device.hpp) classify the positions and run every pass. The
 // host only gathers what they read: the index description and one solved table per
@@ -6,7 +6,7 @@
 //
 // build_sweep_setup() produces that package. sweep_on_host() additionally
 // runs the FULL sweep on the host using the CH_HD device functions (Jacobi to a
-// fixpoint) — the local Phase 3 gate: its result is diffed against
+// fixpoint) — the local gate: its result is diffed against
 // solve_sweep_comb with no GPU involved.
 
 #pragma once

@@ -1,4 +1,4 @@
-// Phase 2 — bijective position indexing for pawnless endgames (generalized).
+// Dense bijective position indexing for pawnless endgames.
 //
 // Material = two kings + a list of extra pieces, each tagged with a color and
 // type (e.g. KQKR = extras {White Queen, Black Rook}; KRRK would be two White
@@ -12,9 +12,9 @@
 //
 // Scope of THIS implementation:
 //   * Pawnless only (full 8-fold symmetry). Pawns reduce symmetry and add
-//     promotion/capture cross-table dependencies — a later step.
+//     promotion/capture cross-table dependencies: see tb_pawn_index.hpp.
 //   * Direct lookup tables sized 64^men. Practical through 4 men (~134 MB);
-//     5+ men needs arithmetic (combinatorial) indexing instead — a later step.
+//     5 men needs arithmetic (combinatorial) indexing: see tb_comb_index.hpp.
 //   * Identical pieces (e.g. two white rooks) are an UNORDERED set: the raw code
 //     sorts their squares before taking the min, so swapping the two rooks gives
 //     the same index. Without that every KRRK position would be stored twice.

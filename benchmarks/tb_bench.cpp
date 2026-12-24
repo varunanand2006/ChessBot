@@ -1,9 +1,9 @@
-// Phase 2 / Step 2.3 — tablebase generation baseline + WDL/DTM statistics.
+// Tablebase generation baseline + WDL/DTM statistics.
 //
 // Times single-threaded retrograde generation (the dense negamax sweep) for
 // each 3-man endgame and reports:
-//   * positions/sec         — indices solved per second (the headline baseline
-//                             Phase 3's CUDA kernels must beat)
+//   * positions/sec         — indices solved per second (the baseline for the
+//                             CUDA kernels)
 //   * position-updates/sec  — N x passes per second: the sweep re-touches every
 //                             position each pass, so this is the value-update
 //                             rate the GPU version (a bandwidth-bound sweep)

@@ -11,8 +11,7 @@
 //
 // Usage: annotate a shared free function with CH_HD:
 //     CH_HD uint64_t rank_combination(const int* elems, int k) { ... }
-// Phase 1 retrofits combinatorial.hpp / tb_symmetry.hpp with this. Phase 0 only
-// needs the macro to exist and be proven by the hello harness.
+// cuda/hello.cu checks that it works.
 
 #pragma once
 

@@ -1,7 +1,7 @@
 // Memoryless dense retrograde sweep over a combinatorial index. See the header
 // note for why this exists (5-man makes the materialized-graph solvers explode);
 // this stores only the value array and regenerates moves each pass — the exact
-// shape the CUDA kernel will implement, and the CPU baseline it must beat.
+// shape of the CUDA kernel, and the CPU baseline it is compared with.
 
 #include "tb_solve.hpp"
 

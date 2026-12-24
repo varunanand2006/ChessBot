@@ -1,12 +1,12 @@
-// Step 6 gate: for every move from a set of test positions, make() followed by
+// Gate: for every move from a set of test positions, make() followed by
 // unmake() restores byte-identical board state AND an identical Zobrist key.
 //
-// Legal-move generation doesn't exist until Step 7, so instead of "every legal
-// move" this uses crafted positions where each special move type (double push,
-// capture, en passant, both castles, all promotions incl. promo-capture) is
-// available and its flag is unambiguous. Reversibility does not depend on a
+// This does not depend on the move generator: instead of "every legal move" it
+// uses crafted positions where each special move type (double push, capture, en
+// passant, both castles, all promotions incl. promo-capture) is available and its
+// flag is unambiguous. Reversibility does not depend on a
 // move being legal, only structurally valid, so this fully exercises make/
-// unmake. Step 8 (perft) then re-verifies make/unmake across millions of real
+// unmake. Perft then re-verifies make/unmake across millions of real
 // moves as a side effect of correct node counts.
 
 #include <cstdio>

@@ -80,9 +80,6 @@ CH_HD constexpr bool is_capture(Move m) {
 CH_HD constexpr bool is_promotion(Move m) {
     return ((m >> detail::FLAG_SHIFT) & detail::PROMO_BIT) != 0;
 }
-CH_HD constexpr bool is_en_passant(Move m) {
-    return move_flag(m) == MoveFlag::EnPassant;
-}
 
 // Valid only when is_promotion(m). bits1-0 of the flag select the piece:
 // 0->Knight, 1->Bishop, 2->Rook, 3->Queen. PieceType orders these 1..4, so the

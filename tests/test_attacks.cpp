@@ -1,4 +1,4 @@
-// Step 3 gate: precomputed knight/king/pawn attack tables.
+// Gate: precomputed knight/king/pawn attack tables.
 //   knight from a1 = 2 squares, from d4 = 8
 //   king   from a1 = 3 squares, from d4 = 8
 //
@@ -33,7 +33,7 @@ void check_true(std::string_view name, bool cond) {
 
 }  // namespace
 
-// Compile-time proof the tables exist at compile time (Step 3's whole point).
+// Compile-time proof the tables exist at compile time.
 static_assert(std::popcount(attacks::knight(Square::A1)) == 2);
 static_assert(std::popcount(attacks::knight(Square::D4)) == 8);
 static_assert(std::popcount(attacks::king(Square::A1)) == 3);

@@ -1,4 +1,4 @@
-// Phase 3 gate (device half) + the retrograde sweep kernel itself.
+// Gate (device half) + the retrograde sweep kernel itself.
 //
 // This is the portfolio spine: the CPU solve_sweep_comb's per-node update, run
 // as a CUDA kernel one thread per position, iterated Jacobi (ping-pong buffers)
@@ -192,7 +192,7 @@ int main(int argc, char** argv) {
     // register-heavy (a full Position + MoveLists live per thread), so a smaller
     // block often gives better occupancy than the usual 256 when registers, not
     // block count, are the limiter. The right value is whatever Nsight's
-    // occupancy analysis says on the actual card (Phase 4) — profile.sh reports
+    // occupancy analysis says on the actual card — profile.sh reports
     // registers/thread and achieved occupancy to drive that choice.
     const int block = 128;
     const uint64_t grid = (N + block - 1) / block;  // <= ~1.6M for 5-man; fits grid.x
@@ -354,6 +354,6 @@ int main(int argc, char** argv) {
     csv.close();
 
     std::printf("  wrote %d+2 sample positions to %s\n", n_samples, csv_path.c_str());
-    std::printf("  verify: python python/verify_tablebase.py --csv %s\n", csv_path.c_str());
+    std::printf("  verify: python tools/verify_tablebase.py --csv %s\n", csv_path.c_str());
     return persist() ? 0 : 1;
 }

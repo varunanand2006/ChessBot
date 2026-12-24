@@ -1,6 +1,6 @@
 # ==========================================================================
 #  Chess Engine — C++/CUDA rewrite
-#  Phase 1: CPU engine core (board, movegen, make/unmake).
+#  CPU engine and tablebase solvers, plus the GPU solvers in cuda/.
 #
 #  Toolchain assumed for this project: GCC (MinGW-w64 UCRT) + Ninja.
 #  Clang/MSVC are not used, so the release flags below are written for the
@@ -10,12 +10,12 @@ cmake_minimum_required(VERSION 3.20)
 
 project(ChessEngine
         VERSION 0.1.0
-        DESCRIPTION "Bitboard chess engine (C++20) with a later CUDA tablebase phase"
+        DESCRIPTION "Bitboard chess engine (C++20) with a CUDA tablebase generator"
         LANGUAGES CXX)
 
 # --- Language standard -----------------------------------------------------
 # C++20, no compiler extensions (-std=c++20, not -std=gnu++20). We want the
-# same dialect that will later compile as CUDA host code, so keep it standard.
+# same dialect that also compiles as CUDA host code, so keep it standard.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -134,8 +134,8 @@ add_subdirectory(tests)
 # --- Benchmarks ------------------------------------------------------------
 add_subdirectory(benchmarks)
 
-# --- CUDA scaffold (Phase 0, optional) -------------------------------------
-# The GPU tablebase phase lives in cuda/. It is compiled ONLY when a CUDA
+# --- CUDA programs (optional) ----------------------------------------------
+# The GPU tablebase generator lives in cuda/. It is compiled ONLY when a CUDA
 # compiler is present, so this repo configures and builds identically on the
 # CPU-only dev laptop (no toolkit) and on a rented GPU box. check_language()
 # probes for nvcc WITHOUT hard-failing when it is absent — the difference
@@ -153,7 +153,7 @@ if(CMAKE_CUDA_COMPILER)
         set(CMAKE_CUDA_ARCHITECTURES 89)
     endif()
     enable_language(CUDA)
-    message(STATUS "CUDA compiler found (${CMAKE_CUDA_COMPILER}); building cuda/ scaffold "
+    message(STATUS "CUDA compiler found (${CMAKE_CUDA_COMPILER}); building cuda/ "
                    "for arch(s): ${CMAKE_CUDA_ARCHITECTURES}")
     add_subdirectory(cuda)
 else()

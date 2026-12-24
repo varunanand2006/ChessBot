@@ -16,7 +16,7 @@
 //
 // Because it is CH_HD, test_tb_sweep_device runs the whole sweep on the HOST with
 // these functions and diffs the fixpoint against solve_sweep_comb — a local
-// Phase 3 gate with no GPU. cuda/sweep_check.cu runs the same update in a kernel.
+// gate with no GPU. cuda/sweep_check.cu runs the same update in a kernel.
 
 #pragma once
 
@@ -149,7 +149,7 @@ CH_HD inline int16_t sweep_update(uint64_t i, const int16_t* __restrict__ v_old,
     comb_decode(i, sq, &bit, kt, mat);
     Position pos = sweep_make_position(sq, bit ? Color::Black : Color::White, mat);
 
-    // FUSED legality filter + child evaluation (Phase 4 optimization #1).
+    // FUSED legality filter + child evaluation (optimization #1 in cuda/PROFILING.md).
     // Generate PSEUDO-legal moves, then in a SINGLE make/unmake per move test
     // king safety and — only if legal — read the child value. The earlier form
     // filtered legality inside generate_legal (one make/unmake per pseudo move to

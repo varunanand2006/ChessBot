@@ -1,4 +1,4 @@
-// Alpha-beta search — a port of python/search.py, same shape and heuristics:
+// Alpha-beta search — a port of archive/python-engine/search.py, same shape and heuristics:
 //   * negamax written as explicit White(max)/Black(min) branches over a
 //     White-relative evaluation (see eval.hpp),
 //   * alpha-beta pruning with a transposition table (exact/lower/upper bounds),
@@ -9,9 +9,9 @@
 //
 // The TT and the repetition history are game-global state (mirroring the Python
 // module-level dicts): they persist across successive find_best_move calls in a
-// game and are only reset by new_game(). A std::unordered_map keyed by the
-// Zobrist hash is the faithful port of the Python dict; a fixed-size array TT is
-// the standard optimization to make later if search throughput becomes a focus.
+// game and are only reset by new_game(). Both are flat arrays, not the hash maps
+// of the Python original, which cost hashing and allocation at every node (~1.9
+// against ~3.5 Mnps).
 
 #pragma once
 

@@ -1,4 +1,4 @@
-// Phase 1c gate (host half) — the DEVICE-shaped combinatorial index
+// Gate (host half) — the DEVICE-shaped combinatorial index
 // (tb::comb_encode / tb::comb_decode over POD DeviceKingTable/DeviceMaterial,
 // in tb_comb_index_device.hpp) computes EXACTLY what the authoritative
 // tb::CombIndex does.

@@ -1,4 +1,4 @@
-// Step 5.4 gate (correctness half): the memoryless combinatorial sweep
+// Gate (correctness half): the memoryless combinatorial sweep
 // (solve_sweep_comb over tb::CombIndex) produces the SAME game-theoretic result
 // as the already-verified dense solver (solve_sweep over tb::Index) — position
 // by position, exact WDL and exact DTM.

@@ -1,4 +1,4 @@
-// Phase 2a gate (device half) — the magic slider attack query runs on the GPU
+// Gate (device half) — the magic slider attack query runs on the GPU
 // and produces the same rook/bishop/queen attack sets as the host slider.cpp.
 //
 // The magic tables are built once on the host (slider::init) and uploaded; this
