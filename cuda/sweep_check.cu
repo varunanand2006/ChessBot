@@ -255,8 +255,7 @@ int main(int argc, char** argv) {
     };
 
     // --- Headline metrics ---------------------------------------------------
-    // The sweep is bandwidth-bound, so the number that matters is achieved DRAM
-    // bandwidth. ncu (dram__bytes.sum) gives the true figure counting every
+    // Achieved DRAM bandwidth tells whether memory limits the sweep. ncu (dram__bytes.sum) gives the true figure counting every
     // table/movegen load; here we report a LOWER BOUND from the value-buffer
     // traffic alone — each pass streams v_old (read, 2 B/pos), state (read,
     // 1 B/pos) and v_new (write, 2 B/pos) = 5 B/pos — plus positions/sec and

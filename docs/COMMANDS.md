@@ -39,6 +39,7 @@ ctest --test-dir build -j 8
 ./build/benchmarks/bench.exe 3          # move-generation NPS (best-of-N; N defaults to 1)
 ./build/benchmarks/search_bench.exe     # search throughput (aggregate NPS over a position set)
 ./build/benchmarks/tb_bench.exe         # tablebase generation baseline (positions/sec, WDL/DTM stats)
+./build/benchmarks/tb_work_bench.exe    # share of each sweep pass that was needed (--csv FILE, --check, materials)
 ./build/benchmarks/tb_probe_bench.exe   # TB-probing node-count reduction (heuristic vs TB-probing search)
 ```
 

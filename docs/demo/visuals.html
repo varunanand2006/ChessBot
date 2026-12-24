@@ -253,7 +253,7 @@
       <div><span class="what">O(1) device binomial</span><span class="pred">An arithmetic cleanup in the index decode</span><span class="got">3.08×</span></div>
       <div class="hl"><span class="what">Free-square bitmask</span><span class="pred">Ranked minor: replace a 256 B <code>int empty[64]</code> per thread with one 64-bit mask</span><span class="got">5.32×</span></div>
     </div>
-    <p class="caption">Step gain = previous total ÷ new total. nsys shows the sweep kernel at 100% of GPU time, with launch, copy and sync overhead around 0.5%. The final kernel reaches about 2 GB/s of the 1,008 GB/s peak: it is compute-bound on move generation, not memory-bound. The next lever is a frontier work-list that only revisits positions whose successors changed.</p>
+    <p class="caption">Step gain = previous total ÷ new total. nsys shows the sweep kernel at 100% of GPU time, with launch, copy and sync overhead around 0.5%. The buffers it streams use about 2 GB/s of the 1,008 GB/s peak, a lower bound that leaves out scattered lookups. The next lever is a frontier work-list that only revisits positions whose successors changed.</p>
     <details>
       <summary>Show the numbers</summary>
       <div class="tablewrap"><table><thead><tr><th>Kernel (cumulative)</th><th class="n">Total</th><th class="n">ms / pass</th><th class="n">M positions / s</th><th class="n">vs naive</th></tr></thead><tbody>

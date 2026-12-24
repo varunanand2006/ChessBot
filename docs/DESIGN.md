@@ -258,7 +258,8 @@ ordinary play and tests never pay for building or loading tables.
 
 - **Work only on changing positions** — the sweep recomputes every live position,
   settled or not, on each pass. Recomputing only those whose successors changed (a true
-  retrograde frontier) is the next GPU optimization.
+  retrograde frontier) is the next GPU optimization. `tb_work_bench` puts the most it
+  could save at 7.3× to 21.8× fewer updates on three 4-piece endgames.
 - **True DRAM bandwidth** — re-run the profiler on a machine that allows the GPU's
   counters, which the rented pods lock.
 - **Measured playing strength** — the engine's rating has not been measured in matches.

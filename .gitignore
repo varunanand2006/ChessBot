@@ -25,6 +25,7 @@ __pycache__/
 
 # --- Generated training data (large; regenerate locally) ---
 *.csv
+!docs/charts/*.csv
 *.pt
 
 # --- Downloaded assets ---

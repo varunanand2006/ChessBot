@@ -11,7 +11,8 @@ about chess. They cover all 145 endgames with up to 5 pieces, kings included.
 | Move generation | ~21 M nodes/s (perft, single-threaded, `-O3 -march=native`) |
 | Search | ~3.5 M nodes/s alpha-beta (flat-array TT, quiescence) |
 | GPU kernel speedup | 17.2× naive→optimized (9,872 ms → 575 ms on KQKR, RTX 4090), each step re-gated bit-exact |
-| GPU vs CPU | ~1,096× faster than the same memoryless sweep single-threaded on CPU (RTX 4090) |
+| GPU vs CPU | ~9.4× faster than the fastest CPU solver here (single-threaded, stores every move); ~1,096× faster than the same memoryless sweep single-threaded on CPU (RTX 4090) |
+| Needed work | 7.3× to 21.8× fewer updates than the sweep does would be enough, on three 4-piece endgames (`tb_work_bench`) |
 | GPU throughput | 538 M positions/s on an RTX 5090, 343 M on an RTX 4090 (KQRKR) |
 | Tablebases | all 145 materials up to 5 pieces, 43 min of RTX 5090 time in total |
 | Scale | 33.6 billion positions indexed, 26.2 billion legal |

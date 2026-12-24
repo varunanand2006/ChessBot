@@ -120,9 +120,12 @@ solved then checked against the Lichess (Gaviota DTM) API. 28/28 materials pass,
 - Uniform 8.89 ms/pass even late in convergence ⇒ every pass recomputes all
   `SW_SOLVE` nodes regardless of whether they've settled. The remaining
   algorithmic lever is a frontier work-list (re-process only nodes whose
-  predecessors changed) — a redesign, not a tweak.
-- Still compute-bound on movegen: achieved value-buffer bandwidth ≈ 2 GB/s of
-  the 1,008 GB/s peak (0.2%). Large bandwidth headroom remains.
+  successors changed) — a redesign, not a tweak. `tb_work_bench` counts what it could
+  save at most: 7.3× fewer updates on KQKR, 15.6× on KBNK, 21.8× on KRKN.
+- The streamed buffers use only ≈ 2 GB/s of the 1,008 GB/s peak (0.2%). That is a lower
+  bound: it leaves out the scattered child lookups, sub-table reads and attack tables.
+  Large gains from cheaper arithmetic and a smaller stack suggest the kernel is limited
+  by compute, but memory latency is not ruled out without hardware counters.
 
 ### The one metric we couldn't capture
 

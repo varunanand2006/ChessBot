@@ -6,8 +6,7 @@
 //                             CUDA kernels)
 //   * position-updates/sec  — N x passes per second: the sweep re-touches every
 //                             position each pass, so this is the value-update
-//                             rate the GPU version (a bandwidth-bound sweep)
-//                             most directly competes with
+//                             rate the GPU sweep most directly competes with
 //   * WDL counts and a distance-to-mate histogram
 //
 // Absolute numbers only, never percentage speedups (project rule).
