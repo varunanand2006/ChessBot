@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "cuda_check.hpp"
 #include "position.hpp"
 #include "slider.hpp"
 #include "tb_disk.hpp"
@@ -32,17 +33,6 @@
 #include "tb_pawn_sweep_setup.hpp"
 #include "tb_solve.hpp"
 #include "types.hpp"
-
-#define CUDA_CHECK(call)                                                       \
-    do {                                                                       \
-        cudaError_t err_ = (call);                                             \
-        if (err_ != cudaSuccess) {                                             \
-            std::fprintf(stderr, "CUDA error %s at %s:%d: %s\n",               \
-                         cudaGetErrorName(err_), __FILE__, __LINE__,           \
-                         cudaGetErrorString(err_));                            \
-            std::exit(2);                                                      \
-        }                                                                      \
-    } while (0)
 
 __global__ void k_boundary(uint64_t slice, tb::DevicePawnSweep P, int16_t* v, int16_t* outside) {
     const uint64_t k = static_cast<uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -143,8 +133,7 @@ int main(int argc, char** argv) {
     const unsigned block = 128;
     const unsigned grid  = static_cast<unsigned>((S + block - 1) / block);
     std::vector<int16_t> got(N), outside(S);
-    uint64_t wins = 0, losses = 0, draws = 0, first_legal = N, deep_win = N, deep_loss = N;
-    int      max_win = -1, max_loss = -1;
+    tb::Stats stats;
     long     passes = 0;
     double   boundary_s = 0, iterate_s = 0;
     auto now = [] { return std::chrono::steady_clock::now(); };
@@ -179,12 +168,7 @@ int main(int argc, char** argv) {
         CUDA_CHECK(cudaMemcpy(v, v_old, S * sizeof(int16_t), cudaMemcpyDeviceToHost));
         CUDA_CHECK(cudaMemcpy(outside.data(), d_outside, S * sizeof(int16_t), cudaMemcpyDeviceToHost));
         for (size_t k = 0; k < S; ++k) {
-            if (outside[k] == tb::kOutIllegal) continue;
-            const uint64_t i = slice * S + k;
-            first_legal = std::min(first_legal, i);
-            if (v[k] > 0)      { ++wins;   if (tb::win_dtm(v[k]) > max_win)   { max_win  = tb::win_dtm(v[k]);  deep_win  = i; } }
-            else if (v[k] < 0) { ++losses; if (tb::loss_dtm(v[k]) > max_loss) { max_loss = tb::loss_dtm(v[k]); deep_loss = i; } }
-            else               { ++draws; }
+            if (outside[k] != tb::kOutIllegal) stats.add(v[k], slice * S + k);
         }
     }
     for (void* p : g_frees) cudaFree(p);
@@ -195,8 +179,8 @@ int main(int argc, char** argv) {
                 static_cast<double>(S) * static_cast<double>(passes) / iterate_s / 1e6,
                 static_cast<double>(g_bytes) / 1e9);
     std::printf("  W=%llu L=%llu D=%llu (legal positions)   deepest win %d plies = mate-in-%d\n",
-                (unsigned long long)wins, (unsigned long long)losses, (unsigned long long)draws, max_win,
-                (max_win + 1) / 2);
+                (unsigned long long)stats.wins, (unsigned long long)stats.losses, (unsigned long long)stats.draws,
+                stats.max_win_dtm, (stats.max_win_dtm + 1) / 2);
 
     // --- Check ------------------------------------------------------------------
     const char* verify = std::getenv("CHESS_TB_VERIFY");
@@ -207,7 +191,7 @@ int main(int argc, char** argv) {
         if (bad) { std::printf("FAIL: %zu / %zu differ from the CPU solver\n", bad, N); return 1; }
         std::printf("PASS: identical to the CPU solver on all %zu indices\n", N);
     }
-    if (first_legal < N) {
+    if (stats.wins + stats.losses + stats.draws > 0) {
         const std::string csv_path = name + "_dump.csv";
         std::ofstream csv(csv_path);
         auto emit = [&](uint64_t i) {
@@ -219,8 +203,8 @@ int main(int argc, char** argv) {
         };
         for (int k = 0; k < samples; ++k)
             emit(static_cast<uint64_t>(k) * N / static_cast<uint64_t>(samples) + static_cast<uint64_t>(k & 1));
-        if (deep_win < N)  emit(deep_win);
-        if (deep_loss < N) emit(deep_loss);
+        if (stats.wins)   emit(stats.deepest_win);
+        if (stats.losses) emit(stats.deepest_loss);
         std::printf("  verify: python tools/verify_tablebase.py --csv %s\n", csv_path.c_str());
     }
 

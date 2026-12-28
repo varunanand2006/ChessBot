@@ -1,5 +1,5 @@
 // Alpha-beta search — a port of archive/python-engine/search.py, same shape and heuristics:
-//   * negamax written as explicit White(max)/Black(min) branches over a
+//   * minimax written as explicit White(max)/Black(min) branches over a
 //     White-relative evaluation (see eval.hpp),
 //   * alpha-beta pruning with a transposition table (exact/lower/upper bounds),
 //   * quiescence search over captures with side-aware stand-pat + delta pruning,

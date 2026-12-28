@@ -117,20 +117,15 @@ Table solve_sweep_comb(const CombIndex& idx) {
             }
             if (static_cast<int16_t>(best) != v[i]) { v[i] = static_cast<int16_t>(best); changed = true; }
         }
-        if (++passes > MATE) break;  // safety; converges long before this
+        if (++passes > MATE) fail_not_converged("solve_sweep_comb");
     }
 
     Table t;
     t.passes = passes;
     // Stats over LEGAL positions only: the combinatorial space is intentionally
     // loose, so illegal indices (pinned 0) must not be counted as draws.
-    for (std::size_t i = 0; i < N; ++i) {
-        if (state[i] == ST_ILLEGAL) continue;
-        const int16_t val = v[i];
-        if (val > 0)      { ++t.wins;   if (win_dtm(val)  > t.max_win_dtm)  t.max_win_dtm  = win_dtm(val); }
-        else if (val < 0) { ++t.losses; if (loss_dtm(val) > t.max_loss_dtm) t.max_loss_dtm = loss_dtm(val); }
-        else              { ++t.draws; }
-    }
+    for (std::size_t i = 0; i < N; ++i)
+        if (state[i] != ST_ILLEGAL) t.add(v[i], i);
     t.value = std::move(v);
     return t;
 }

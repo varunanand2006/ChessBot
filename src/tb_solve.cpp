@@ -1,5 +1,7 @@
 #include "tb_solve.hpp"
 
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <optional>
 #include <queue>
@@ -95,11 +97,7 @@ Graph build_graph(const Index& idx, const std::vector<SubTable>& subs) {
 }
 
 void fill_stats(Table& t) {
-    for (const int16_t v : t.value) {
-        if (v > 0) { ++t.wins;  if (win_dtm(v)  > t.max_win_dtm)  t.max_win_dtm  = win_dtm(v); }
-        else if (v < 0) { ++t.losses; if (loss_dtm(v) > t.max_loss_dtm) t.max_loss_dtm = loss_dtm(v); }
-        else ++t.draws;
-    }
+    for (std::size_t i = 0; i < t.value.size(); ++i) t.add(t.value[i], i);
 }
 
 // ---- Core solver 1: iterated negamax sweep (the GPU dense-sweep shape) -------
@@ -133,7 +131,7 @@ Table run_sweep(const Index& idx, const Graph& g) {
                 changed = true;
             }
         }
-        if (++passes > MATE) break;  // safety; must converge well before this
+        if (++passes > MATE) fail_not_converged("solve_sweep");
     }
 
     Table t;
@@ -272,6 +270,11 @@ Table solve_material(const Index& idx, Method method) {
 }
 
 }  // namespace
+
+void fail_not_converged(const char* solver) {
+    std::fprintf(stderr, "%s: did not converge\n", solver);
+    std::abort();
+}
 
 Table solve_sweep(const Index& idx) { return solve_material(idx, Method::Sweep); }
 Table solve_bfs(const Index& idx)   { return solve_material(idx, Method::Bfs); }

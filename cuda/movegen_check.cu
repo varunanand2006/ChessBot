@@ -16,23 +16,13 @@
 #include <type_traits>
 #include <vector>
 
+#include "cuda_check.hpp"
 #include "movegen.hpp"            // host reference
 #include "movegen_device.hpp"    // CH_HD device generator
 #include "position.hpp"
 #include "slider.hpp"
 #include "tb_comb_index.hpp"     // decode positions to sweep
 #include "types.hpp"
-
-#define CUDA_CHECK(call)                                                       \
-    do {                                                                       \
-        cudaError_t err_ = (call);                                             \
-        if (err_ != cudaSuccess) {                                            \
-            std::fprintf(stderr, "CUDA error %s at %s:%d: %s\n",              \
-                         cudaGetErrorName(err_), __FILE__, __LINE__,          \
-                         cudaGetErrorString(err_));                           \
-            std::exit(2);                                                      \
-        }                                                                      \
-    } while (0)
 
 // Order-independent per-move hash; XOR-combined over a move list so the
 // signature does not depend on generation order (belt-and-suspenders: host and

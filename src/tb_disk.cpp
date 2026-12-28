@@ -3,14 +3,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
 
 #include "tb_material.hpp"  // type_letter
 #include "types.hpp"
-
-// I/O uses C stdio (fopen/fwrite/fread), not <fstream>: it matches the rest of
-// the codebase's C-style, avoids pulling in iostream/locale, and dodges a
-// libstdc++ DLL-ABI mismatch that crashes iostream at runtime on this MinGW.
 
 namespace tb {
 
@@ -34,14 +29,16 @@ struct Header {
     uint32_t extras_count;
     uint8_t  extras[2 * kMaxExtras];  // (color, type) byte pairs
     char     name[20];                // human-readable, null-padded (e.g. "KQKR")
-    uint64_t checksum;                // FNV-1a of the value payload
+    uint64_t checksum;                // of the value payload, see checksum()
     uint8_t  reserved[56];
 };
 static_assert(sizeof(Header) == 128, "on-disk header must be exactly 128 bytes");
 
-// FNV-1a 64: a non-cryptographic integrity check, enough to catch truncation or
-// bit-rot on load. Not a security boundary.
-uint64_t fnv1a(const void* data, std::size_t len) {
+// Catches truncated or damaged files; not a security check. This is FNV-1a except
+// for the starting value, which is missing the last digit of the standard one
+// (14695981039346656037). That does not weaken the check, and correcting it would
+// make every existing .tb file fail to load.
+uint64_t checksum(const void* data, std::size_t len) {
     const auto* p = static_cast<const uint8_t*>(data);
     uint64_t h = 1469598103934665603ull;
     for (std::size_t i = 0; i < len; ++i) {
@@ -78,7 +75,7 @@ bool write_values(const std::string& path, uint32_t scheme, const std::vector<Pi
     std::memcpy(h.name, name.c_str(), std::min(name.size(), sizeof(h.name) - 1));
 
     const std::size_t n = value.size();
-    h.checksum = fnv1a(value.data(), n * sizeof(int16_t));
+    h.checksum = checksum(value.data(), n * sizeof(int16_t));
 
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) { std::fprintf(stderr, "write_table: cannot open %s for writing\n", path.c_str()); return false; }
@@ -169,7 +166,7 @@ std::optional<DiskTable> DiskTable::open(const std::string& path) {
         std::fprintf(stderr, "DiskTable: %s payload truncated\n", path.c_str());
         return std::nullopt;
     }
-    if (fnv1a(t.value_.data(), t.size_ * sizeof(int16_t)) != h.checksum) {
+    if (checksum(t.value_.data(), t.size_ * sizeof(int16_t)) != h.checksum) {
         std::fprintf(stderr, "DiskTable: %s checksum mismatch (corrupt)\n", path.c_str());
         return std::nullopt;
     }
@@ -222,7 +219,13 @@ Position swap_colors(const Position& p) {
 LoadResult load_values(const std::string& dir, const std::vector<Piece>& extras,
                        std::vector<int16_t>& value) {
     auto path_of = [&](const std::vector<Piece>& e) { return dir + "/" + material_name_canonical(e) + ".tb"; };
-    auto exists  = [](const std::string& p) { return std::ifstream(p).good(); };
+    // Not std::filesystem: with it, the program cannot start on Windows when an older
+    // libstdc++ (such as the one in Git Bash) comes first on PATH.
+    auto exists = [](const std::string& p) {
+        FILE* f = std::fopen(p.c_str(), "rb");
+        if (f) std::fclose(f);
+        return f != nullptr;
+    };
 
     if (const std::string path = path_of(extras); exists(path)) {
         auto t = DiskTable::open(path);

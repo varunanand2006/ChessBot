@@ -42,7 +42,7 @@ struct DeviceKingTable {
     int             num_canonical;
 };
 
-// One piece group's placement constants (all compile-time per material).
+// One piece group's placement constants (fixed per material).
 struct DeviceGroup {
     int      count;                 // |G|
     int      R;                     // empties available at placement (unused by
@@ -64,7 +64,7 @@ struct DeviceMaterial {
     DeviceGroup groups[kDevMaxGroup];  // #groups <= #extras <= men-2 <= 6
 };
 
-// --- bit helpers for the free-square set (candidate #2: bitmask, no empty[64]) --
+// --- bit helpers for the free-square set (#2 in cuda/PROFILING.md) --
 CH_HD inline int dev_popcount(uint64_t x) {
 #ifdef __CUDA_ARCH__
     return __popcll(x);
@@ -101,9 +101,9 @@ CH_HD inline void comb_decode(uint64_t index, int* squares, int* stm_bit,
     squares[0] = cwk;
     squares[1] = cbk;
 
-    // Free-square set as a bitmask (bit s set => square s still available),
-    // replacing the int empty[64] scratch list (candidate #2): -256 B/thread of
-    // stack and no O(ne) compaction — a placed square is cleared with one AND.
+    // Free-square set as a bitmask (bit s set => square s still available). A list
+    // of free squares would take 256 B of stack per thread and need compacting
+    // after each piece; here a placed square is cleared with one AND.
     uint64_t free_sq = (~0ull) & ~(1ull << cwk) & ~(1ull << cbk);
 
     for (int gi = 0; gi < mat.num_groups; ++gi) {
@@ -136,10 +136,9 @@ CH_HD inline uint64_t comb_encode(const int* squares, int stm_bit,
     for (int i = 0; i < mat.men; ++i) t[i] = tb::transform_square(g, squares[i]);
     const int cwk = t[0], cbk = t[1];
 
-    // Free-square bitmask instead of int empty[64] (candidate #2). A square's
-    // coordinate among the free set is now a single popcount of the free bits
-    // below it — O(1) vs the old O(ne) linear scan — and removal is one AND. This
-    // is the hotter path: called per legal child via sweep_encode_position.
+    // Free-square bitmask again: a square's coordinate is a popcount of the free
+    // bits below it, not a linear scan. This is the hotter path, called for every
+    // legal child via sweep_encode_position.
     uint64_t free_sq = (~0ull) & ~(1ull << cwk) & ~(1ull << cbk);
 
     uint64_t index = static_cast<uint64_t>(id);

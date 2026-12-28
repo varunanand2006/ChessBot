@@ -1,5 +1,5 @@
 # Test executables. Dependency-free (no GoogleTest) to keep the build simple
-# and portable to the CUDA phase — each test is a small program returning
+# and portable — each test is a small program returning
 # nonzero on failure, registered with CTest.
 
 add_executable(test_fen test_fen.cpp)
@@ -102,10 +102,9 @@ foreach(m KPPK KPKR KPKP)
 endforeach()
 
 # The DEVICE-shaped retrograde sweep (tb_sweep_device.hpp,
-# run Jacobi on the host by sweep_host_reference) must converge to the same table
-# as solve_sweep_comb. CH_HD, so this HOST test is a full local gate; the
-# device half is cuda/sweep_check.cu. Fast tier = 3-man (KRK/KQK); slow tier adds
-# KQKR (minutes on the host — the reason the real run is on the GPU).
+# run Jacobi on the host by sweep_on_host) must converge to the same table as
+# solve_sweep_comb for KRK and KQK. `dup` checks identical pieces. The device half
+# is cuda/sweep_check.cu.
 add_executable(test_tb_sweep_device test_tb_sweep_device.cpp)
 target_link_libraries(test_tb_sweep_device PRIVATE chess_engine chess_project_options)
 add_test(NAME tb_sweep_device COMMAND test_tb_sweep_device)

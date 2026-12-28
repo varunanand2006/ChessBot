@@ -70,9 +70,9 @@ set_target_properties(cuda_movegen_check PROPERTIES
 add_test(NAME cuda_movegen_check COMMAND cuda_movegen_check)
 
 # --- The retrograde sweep kernel + bit-exact gate ------------------
-# THE portfolio kernel. Runs solve_sweep_comb's per-node update as a CUDA kernel
-# (one thread/position, Jacobi ping-pong to a fixpoint) and diffs the final table
-# bit-exact vs solve_sweep_comb. Default material KQKR (all 2,467,122 positions,
+# Runs solve_sweep_comb's per-node update as a CUDA kernel (one thread/position,
+# Jacobi ping-pong to a fixpoint) and diffs the final table bit-exact vs the dense
+# CPU solver. Default material KQKR (all 2,467,122 positions,
 # mate-in-35); pass KRK/KQK for a quick smoke run. See PROFILING.md.
 add_executable(cuda_sweep_check sweep_check.cu)
 target_include_directories(cuda_sweep_check PRIVATE ${CMAKE_SOURCE_DIR}/include)

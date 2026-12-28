@@ -60,8 +60,9 @@ at a time, most advanced first, and every pawn move leads to something already f
 tuned from a naive port at 9,872 ms down to 575 ms on the 4-piece benchmark — a
 **17.2× speedup**, each step re-checked for bit-exact correctness. The biggest
 single win (5.3×) came from replacing a 256-byte per-thread scratch array with a
-single 64-bit bitmask: an occupancy effect that only measurement caught, not
-static reasoning. Full numbers and the profiling notes are in
+single 64-bit bitmask, which also turned linear scans into single popcounts. The
+plan written beforehand had ranked that change as minor. Full numbers and the
+profiling notes are in
 [`cuda/PROFILING.md`](cuda/PROFILING.md).
 
 **Scaling out.** The same dependency graph becomes the Slurm job graph: 145 jobs and
@@ -163,7 +164,7 @@ depth and evaluating the leaves. On top of that:
   jumping straight to *N*.
 
 **Evaluation — how it scores a position.** Material count plus **piece-square
-tables** that reward good squares (knights in the center, rooks on open files, a
+tables** that reward good squares (knights in the center, rooks on the seventh rank, a
 castled king in the middlegame but a central king in the endgame). The table
 values were **Texel-tuned**: fit to hundreds of thousands of real positions by
 gradient descent rather than set by hand. The full tuning pipeline lives on the
@@ -215,8 +216,8 @@ present, so the engine builds and all host-side tests run without a GPU.
 cmake -B build
 cmake --build build
 
-# Fast test suite (drop -E for everything, including the deep perft)
-ctest --test-dir build -E perft_deep
+# Fast test suite (drop -LE deep for everything, including the deep perft)
+ctest --test-dir build -LE deep
 
 # Benchmarks: move-gen NPS, search NPS, tablebase generation
 ./build/benchmarks/bench.exe 3

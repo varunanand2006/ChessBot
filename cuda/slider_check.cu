@@ -12,20 +12,10 @@
 #include <cstdlib>
 #include <vector>
 
+#include "cuda_check.hpp"
 #include "slider.hpp"          // host build + reference query + get_device_sliders
 #include "slider_device.hpp"   // CH_HD device query
 #include "types.hpp"
-
-#define CUDA_CHECK(call)                                                       \
-    do {                                                                       \
-        cudaError_t err_ = (call);                                             \
-        if (err_ != cudaSuccess) {                                            \
-            std::fprintf(stderr, "CUDA error %s at %s:%d: %s\n",              \
-                         cudaGetErrorName(err_), __FILE__, __LINE__,          \
-                         cudaGetErrorString(err_));                           \
-            std::exit(2);                                                      \
-        }                                                                      \
-    } while (0)
 
 // Deterministic per-test occupancy so host and device generate the SAME input
 // from the index alone (no occupancy array to upload/keep in sync).

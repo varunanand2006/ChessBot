@@ -23,8 +23,8 @@ each optimization re-gated bit-exact vs `solve_sweep_comb`:
   same-silicon.) KRK end-to-end: 53.9 → 7.1 ms.
 - The priority order was wrong: candidate #1 (the predicted "biggest occupancy
   win" by static analysis) gave only 1.05×, while candidate #2 (`empty[64]`→bitmask,
-  ranked minor) gave 5.3×. The 256 B/thread stack array's occupancy cost and the
-  O(ne) coord scans dominated. Measurement, not static analysis, set the real order.
+  ranked minor) gave 5.3×. That change removed both a 256 B/thread stack array and the
+  O(ne) coord scans; without hardware counters their shares can't be separated.
 
 ### RTX 5090 (CUDA 12.8, RunPod), 2026-12-23
 

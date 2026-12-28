@@ -95,6 +95,9 @@ bool set_fen(Position& pos, std::string_view fen) {
         }
     }
     if (rank != 0 || file != 8) return false;  // must end exactly on rank 1, file h
+    // No pawn can stand on rank 1 or 8, and move generation relies on that.
+    constexpr Bitboard kBackRanks = 0xFF000000000000FFull;
+    if (tmp.by_type[type_index(PieceType::Pawn)] & kBackRanks) return false;
 
     // --- Field 2: side to move ---
     if (side == "w")      tmp.side_to_move = Color::White;

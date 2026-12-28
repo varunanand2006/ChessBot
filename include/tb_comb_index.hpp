@@ -1,5 +1,4 @@
-// Combinatorial position index — step 3 of the 5-man indexer. Composes the two
-// primitives already built:
+// Combinatorial position index. Composes two primitives:
 //   * combo::rank/unrank  (the combinatorial number system)   — combinatorial.hpp
 //   * tb::KingTable       (king-anchored D4 canonicalization)  — tb_king_table.hpp
 // into a full bijective encode/decode for a fixed pawnless material, WITHOUT
@@ -16,8 +15,8 @@
 // where R_G = 62 - (pieces placed before G): after the two kings claim their
 // squares, each group is placed on the shrinking set of still-empty squares.
 // Because every group has a fixed size, every R_G (and thus every radix) is a
-// COMPILE-TIME-CONSTANT per material — decode peels the digits with plain
-// integer div/mod, no search.
+// constant for a material, computed once by the constructor. Decode peels the
+// digits with plain integer div/mod, no search.
 //
 // A group is a set of identical (color,type) pieces: distinct pieces are groups
 // of size 1 (radix = remaining-square count); m identical pieces form one group

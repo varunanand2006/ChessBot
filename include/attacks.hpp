@@ -115,8 +115,7 @@ inline constexpr std::array<std::array<Bitboard, 64>, 2> PAWN = detail::make_paw
 // because nvcc cannot ODR-use the host KNIGHT/KING/PAWN arrays in device code
 // ("identifier attacks::KNIGHT is undefined in device code"). The recompute is a
 // handful of ALU ops per query; the alternative — uploading these 512 B/1 KiB
-// tables to __constant__ and binding them per device TU — is Phase-4 plumbing we
-// don't need for correctness, and on the GPU the ALU path is competitive anyway.
+// tables to __constant__ and binding them in every device file — has not been tried.
 CH_HD constexpr Bitboard knight(Square s) {
 #ifdef __CUDA_ARCH__
     return detail::knight_from(sq_index(s));

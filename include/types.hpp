@@ -1,8 +1,8 @@
 // Core value types for the engine: bitboards, colors, piece types, squares.
 //
 // Everything here is flat and trivially copyable — no methods with state, no
-// virtuals, no hierarchies. These types are shared verbatim with device code
-// in the later CUDA phase, so they must stay POD-friendly and header-only.
+// virtuals, no hierarchies. Device code uses these types too, so they must stay
+// POD-friendly and header-only.
 //
 // Square mapping: Little-Endian Rank-File (LERF).
 //   index = rank * 8 + file,  file 0 = a-file, rank 0 = rank 1.

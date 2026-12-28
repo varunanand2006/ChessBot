@@ -84,7 +84,7 @@ Key decisions, each with a rationale comment in the code:
   so shift-based move generation reads like the textbook.
 - **`Position` = struct of 8 bitboards** (`by_type[6]` + `by_color[2]`) + scalars,
   with **no redundant mailbox** — less state to keep in sync across make/unmake
-  and the later CUDA kernels. A mailbox would be added only if profiling proved
+  and the CUDA kernels. A mailbox would be added only if profiling proved
   piece lookup hot.
 - **Magic bitboards, not BMI2 PEXT** — even though the development CPU has PEXT.
   CUDA has no PEXT and the retrograde phase needs sliders in device code;
@@ -92,8 +92,8 @@ Key decisions, each with a rationale comment in the code:
   seeded search (self-verifying, so there is no copied-constant transcription
   risk).
 - **Make/unmake with a caller-owned `StateInfo` stack, not copy-board** — no
-  per-node `Position` copy, and the CUDA retrograde phase is built on *unmove*
-  generation, so an explicit host `unmake` is the primitive those kernels mirror.
+  per-node `Position` copy. The GPU kernels do the same: they generate forward moves
+  and make/unmake each one on a single `Position` per thread.
 - **Zobrist hashing** (constexpr tables, fixed seed) as a cheap correctness
   invariant: after every make, the incrementally-updated key must equal a
   from-scratch recompute.
@@ -193,9 +193,9 @@ step-by-step log of the port is in
 - **Optimization, measured:** the KQKR sweep kernel was tuned from a naive port
   at 9,872 ms down to 575 ms — a **17.2× speedup**, each step re-gated bit-exact.
   The biggest single win (5.3×) came from replacing a 256-byte per-thread scratch
-  array with a single 64-bit bitmask: an occupancy effect that only measurement
-  caught, which static reasoning had ranked minor. This is the project's clearest
-  illustration of why performance claims are measured, not argued.
+  array with a single 64-bit bitmask, which the plan had ranked minor. It shrinks the
+  stack and turns linear scans into popcounts; which of the two matters more is not
+  known, because RunPod blocks the GPU's hardware counters.
 - **Identical pieces** (KRR vs K, KBB vs KN, …): a capture is found by a piece group
   holding fewer pieces than the material says, not by a bitboard going empty, which
   would miss the loss of one of two rooks.

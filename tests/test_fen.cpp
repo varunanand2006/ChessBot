@@ -80,6 +80,8 @@ int main() {
     Position junk;
     check_true("rejects garbage FEN", !set_fen(junk, "not a fen"));
     check_true("rejects short rank",   !set_fen(junk, "8/8/8/8/8/8/8 w - - 0 1"));
+    check_true("rejects pawn on rank 8", !set_fen(junk, "P3k3/8/8/8/8/8/8/4K3 w - - 0 1"));
+    check_true("rejects pawn on rank 1", !set_fen(junk, "4k3/8/8/8/8/8/8/p3K3 b - - 0 1"));
 
     if (g_failures == 0) {
         std::printf("\nAll FEN tests passed.\n");

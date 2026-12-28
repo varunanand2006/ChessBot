@@ -7,9 +7,8 @@
 //      device, and produces BIT-IDENTICAL results on both. This is the whole
 //      premise of the port (index math written once, run on both sides), so it
 //      is the thing the gate actually checks — not just "a kernel ran".
-//   3. Basic device introspection + the theoretical memory bandwidth, since a
-//      bandwidth-bound dense sweep is the point of the GPU phase and this is the
-//      ceiling every later Nsight number is measured against.
+//   3. The device can be queried, including its peak memory bandwidth, which the
+//      sweep reports its own traffic against.
 //
 // Exit code 0 == host and device agree on all N values. Non-zero == mismatch or
 // CUDA error, so ctest (and a human on the box) catch a broken toolchain/port.
@@ -20,22 +19,8 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "cuda_check.hpp"
 #include "cuda_compat.hpp"
-
-// --- Error checking --------------------------------------------------------
-// Hot device code never uses exceptions; this is host-side setup/teardown, so a
-// simple abort-on-error macro is the right tool — fail loud and immediately at
-// the offending call site rather than limping on with a corrupt state.
-#define CUDA_CHECK(call)                                                       \
-    do {                                                                       \
-        cudaError_t err_ = (call);                                             \
-        if (err_ != cudaSuccess) {                                            \
-            std::fprintf(stderr, "CUDA error %s at %s:%d: %s\n",              \
-                         cudaGetErrorName(err_), __FILE__, __LINE__,          \
-                         cudaGetErrorString(err_));                           \
-            return 2;                                                          \
-        }                                                                      \
-    } while (0)
 
 // --- The shared function under test ----------------------------------------
 // A deterministic integer mix (SplitMix64's finalizer). Nothing chess-specific;
@@ -68,8 +53,7 @@ static void print_device_info() {
     if (cudaGetDeviceProperties(&p, dev) != cudaSuccess) return;
 
     // Theoretical peak DRAM bandwidth = 2 (DDR) * busWidth/8 bytes * memClk.
-    // memoryClockRate is in kHz, memoryBusWidth in bits. This is the ceiling the
-    // achieved-bandwidth headline metric will be reported against.
+    // memoryClockRate is in kHz, memoryBusWidth in bits.
     const double gb_per_s =
         2.0 * (p.memoryBusWidth / 8.0) * (p.memoryClockRate * 1e3) / 1e9;
 

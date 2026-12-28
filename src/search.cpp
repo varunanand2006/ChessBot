@@ -16,11 +16,11 @@ namespace {
 // Score bounds. INF fences alpha/beta; MATE is the checkmate magnitude (the
 // Python engine's 99999). Both comfortably fit int and never overflow when the
 // small per-ply mate offsets are added.
-constexpr int INF  = 1'000'000;
 //
 // A mate found `n` plies from the root scores MATE - n (negative if Black mates),
 // so a shorter mate is better and MATE - |score| is its distance. The Python
 // original added the remaining depth instead, from which no distance can be read.
+constexpr int INF  = 1'000'000;
 constexpr int MATE = 99'999;
 constexpr int MATE_BOUND = MATE - 1000;  // beyond this, a score is a mate
 
@@ -36,10 +36,9 @@ constexpr int DELTA_MARGIN = 900;
 // A flat array replaces std::unordered_map: no per-node hashing, allocation, or
 // pointer chase — just one masked index. Each slot stores the full key, so a
 // collision (two positions sharing a slot) is detected on probe and treated as a
-// miss rather than returning another position's score. 2^22 slots * 16 B = 64 MB
-// — the distinct positions in our searches stay well under capacity, so useful
-// entries are rarely evicted. (A depth-preferred replacement scheme is the next
-// refinement if that changes.)
+// miss rather than returning another position's score. 2^22 slots * 16 B = 64 MB.
+// Replacing by depth would keep the entries that cost most to recompute, at the
+// price of a branch per store; how often entries are lost has not been measured.
 enum TTFlag : uint8_t { TT_EXACT = 0, TT_LOWER_BOUND = 1, TT_UPPER_BOUND = 2 };
 
 struct TTEntry {
@@ -97,11 +96,6 @@ bool maybe_probe(const Position& pos, int ply, int& white_score) {
     white_score = (pos.side_to_move == Color::White) ? stm_score : -stm_score;
     return true;
 }
-
-// history_count moved to the public section below (declared in search.hpp) so
-// the game driver can share the same repetition count the search uses. It reads
-// the anonymous-namespace history state, which is visible from the enclosing
-// search namespace, so nothing else here changes.
 
 // Returns true and sets `out_score` when the stored bound is usable at this
 // depth/window. Always exposes the stored move (out_move) for ordering.

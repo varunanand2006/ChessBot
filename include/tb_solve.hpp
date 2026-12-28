@@ -28,16 +28,46 @@ namespace tb {
 
 constexpr int MATE = 30000;
 
-struct Table {
-    std::vector<int16_t> value;  // index-aligned with the Index
+inline int win_dtm(int16_t v)  { return MATE - v; }   // valid when v > 0
+inline int loss_dtm(int16_t v) { return MATE + v; }   // valid when v < 0
+
+// Win/loss/draw counts and the deepest mates of a table. Callers add only legal
+// positions: illegal and unused indices also hold 0, and would count as draws.
+struct Stats {
     std::size_t wins = 0, losses = 0, draws = 0;
     int max_win_dtm = 0;   // longest forced mate (plies) the winning side delivers
     int max_loss_dtm = 0;  // longest defense (plies) before being mated
-    int passes = 0;        // sweep iterations to converge (0 for bfs)
+    std::size_t deepest_win = 0, deepest_loss = 0;  // their indices, if there are any
+
+    void add(int16_t v, std::size_t i) {
+        if (v > 0)      add_mate(1, win_dtm(v), i, wins, max_win_dtm, deepest_win);
+        else if (v < 0) add_mate(1, loss_dtm(v), i, losses, max_loss_dtm, deepest_loss);
+        else            ++draws;
+    }
+    void merge(const Stats& s) {
+        if (s.wins)   add_mate(s.wins, s.max_win_dtm, s.deepest_win, wins, max_win_dtm, deepest_win);
+        if (s.losses) add_mate(s.losses, s.max_loss_dtm, s.deepest_loss, losses, max_loss_dtm, deepest_loss);
+        draws += s.draws;
+    }
+
+private:
+    // Equally deep mates: keep the lowest index, so the order that positions are
+    // added in (which varies between threads) does not matter.
+    static void add_mate(std::size_t n, int dtm, std::size_t i,
+                         std::size_t& count, int& max, std::size_t& deepest) {
+        if (count == 0 || dtm > max || (dtm == max && i < deepest)) { max = dtm; deepest = i; }
+        count += n;
+    }
 };
 
-inline int win_dtm(int16_t v)  { return MATE - v; }   // valid when v > 0
-inline int loss_dtm(int16_t v) { return MATE + v; }   // valid when v < 0
+struct Table : Stats {
+    std::vector<int16_t> value;  // index-aligned with the Index
+    int passes = 0;              // sweep iterations to converge (0 for bfs)
+};
+
+// Every solver stops here if it has not settled after MATE passes, which means a
+// bug. A half-finished table looks like a good one, so it must not be returned.
+[[noreturn]] void fail_not_converged(const char* solver);
 
 // Move a mate score one ply further from mate (toward zero). The retrograde
 // step shared by every solver: a parent's value is the best age(-child) over

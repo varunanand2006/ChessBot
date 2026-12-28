@@ -14,8 +14,7 @@
 //     shift, one table load.
 //
 // Why magic bitboards and not BMI2 PEXT (which is simpler and this CPU has):
-// CUDA devices have no PEXT instruction, and the later retrograde tablebase
-// phase needs sliding attacks in device code. Plain multiply-shift magics port
+// CUDA devices have no PEXT instruction, and the tablebase kernels need sliding attacks in device code. Plain multiply-shift magics port
 // to the GPU verbatim; PEXT would force a second, divergent implementation.
 //
 // init() MUST be called once at program start before any *_attacks query.

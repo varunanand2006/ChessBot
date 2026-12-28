@@ -1,5 +1,4 @@
-// King-anchored canonical king-pair table — step 2 of the 5-man combinatorial
-// indexer.
+// King-anchored canonical king-pair table, used by the combinatorial index.
 //
 // WHY a separate king table (vs. the whole-tuple min-code in tb::Index):
 // tb::Index canonicalizes by taking the minimum raw code over all 8 D4
@@ -55,7 +54,7 @@ struct KingTable {
     }
 
     // Raw contiguous arrays — exactly what the CUDA port uploads to the device
-    // (id/transform become __constant__, canon_pair global). Exposed read-only
+    // (as ordinary device pointers). Exposed read-only
     // so the device-descriptor builder can point at them without copying.
     const int16_t*  id_data() const { return id_.data(); }
     const int8_t*   transform_data() const { return transform_.data(); }

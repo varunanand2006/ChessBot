@@ -1,9 +1,9 @@
 // Gate (device half) + the retrograde sweep kernel itself.
 //
-// This is the portfolio spine: the CPU solve_sweep_comb's per-node update, run
-// as a CUDA kernel one thread per position, iterated Jacobi (ping-pong buffers)
-// to a fixpoint. For <=4-man the final device table must be BIT-EXACT to the dense
-// CPU solver (KQKR, all 2,467,122 legal positions, mate-in-35). 5-man has no
+// The CPU solve_sweep_comb's per-node update, run as a CUDA kernel with one thread
+// per position, iterated Jacobi (ping-pong buffers) to a fixpoint. For
+// <=4-man the final device table must be BIT-EXACT to the dense CPU solver (KQKR,
+// all 2,467,122 legal positions, mate-in-35). 5-man has no
 // affordable CPU oracle, so there we rely on the sample positions that every run
 // dumps for external (Lichess/Gaviota) verification — the same device kernels,
 // gated bit-exact at <=4-man, run at 5-man scale.
@@ -30,6 +30,7 @@
 #include <string>
 #include <vector>
 
+#include "cuda_check.hpp"
 #include "position.hpp"        // to_fen for the 5-man sample dump
 #include "slider.hpp"
 #include "tb_comb_index.hpp"
@@ -40,17 +41,6 @@
 #include "tb_sweep_device.hpp"
 #include "tb_sweep_setup.hpp"
 #include "types.hpp"
-
-#define CUDA_CHECK(call)                                                       \
-    do {                                                                       \
-        cudaError_t err_ = (call);                                             \
-        if (err_ != cudaSuccess) {                                            \
-            std::fprintf(stderr, "CUDA error %s at %s:%d: %s\n",              \
-                         cudaGetErrorName(err_), __FILE__, __LINE__,          \
-                         cudaGetErrorString(err_));                           \
-            std::exit(2);                                                      \
-        }                                                                      \
-    } while (0)
 
 // Before the first pass: classify every position and set its starting value in
 // both ping-pong buffers.
@@ -71,11 +61,7 @@ __global__ void k_classify(uint64_t n, tb::DeviceKingTable kt, tb::DeviceMateria
 // compute-sanitizer flags. atomicOr is the sanitizer-clean equivalent at
 // negligible cost: it fires at most once per thread and only on passes that
 // actually change something (the last, converging pass sets it zero times).
-// v_old/v_new/state/subs are __restrict__: they are four distinct device
-// allocations that never alias (v_old and v_new are the ping-pong buffers,
-// swapped between passes but always distinct within a pass). This lets nvcc load
-// the scattered child gathers in sweep_update through the read-only data cache
-// (LDG). Correctness-neutral (a pure aliasing hint); the win is GPU-only.
+// __restrict__: the four buffers are separate allocations (see sweep_update).
 __global__ void k_sweep_pass(uint64_t n, const int16_t* __restrict__ v_old,
                              int16_t* __restrict__ v_new,
                              const uint8_t* __restrict__ state,
@@ -300,34 +286,16 @@ int main(int argc, char** argv) {
     }
 
     // --- Stats + sample dump ------------------------------------------------
-    // WDL over LEGAL positions only (the comb space is intentionally loose;
-    // illegal indices are pinned and must not be counted). Track the deepest
-    // forced win/loss — the hardest positions, where bugs would hide — to both
-    // report and include in the dump.
-    uint64_t wins = 0, losses = 0, draws = 0;
-    int      max_win = 0, max_loss = 0;
-    uint64_t deepest_win = 0, deepest_loss = 0;
-    bool     have_win = false, have_loss = false;
-    for (uint64_t i = 0; i < N; ++i) {
-        if (state[i] == tb::SW_ILLEGAL) continue;
-        const int16_t v = got[i];
-        if (v > 0) {
-            ++wins;
-            const int d = tb::win_dtm(v);
-            if (d > max_win) { max_win = d; deepest_win = i; have_win = true; }
-        } else if (v < 0) {
-            ++losses;
-            const int d = tb::loss_dtm(v);
-            if (d > max_loss) { max_loss = d; deepest_loss = i; have_loss = true; }
-        } else {
-            ++draws;
-        }
-    }
+    // Legal positions only: illegal indices hold 0 too and would count as draws. The
+    // deepest mates, where bugs would hide, also go in the dump.
+    tb::Stats stats;
+    for (uint64_t i = 0; i < N; ++i)
+        if (state[i] != tb::SW_ILLEGAL) stats.add(got[i], i);
 
     std::printf("\n%s: W=%llu L=%llu D=%llu (legal positions)\n",
-                name.c_str(), (unsigned long long)wins, (unsigned long long)losses,
-                (unsigned long long)draws);
-    std::printf("  deepest win: %d plies = mate-in-%d\n", max_win, (max_win + 1) / 2);
+                name.c_str(), (unsigned long long)stats.wins, (unsigned long long)stats.losses,
+                (unsigned long long)stats.draws);
+    std::printf("  deepest win: %d plies = mate-in-%d\n", stats.max_win_dtm, (stats.max_win_dtm + 1) / 2);
 
     // Emit fen,category,signed_dtm for a spread of legal positions + the two
     // deepest mates. signed_dtm = plies to mate, + if side-to-move wins, - if it
@@ -348,8 +316,8 @@ int main(int argc, char** argv) {
             i = (i + 1) % N;
         emit(i);
     }
-    if (have_win)  emit(deepest_win);
-    if (have_loss) emit(deepest_loss);
+    if (stats.wins)   emit(stats.deepest_win);
+    if (stats.losses) emit(stats.deepest_loss);
     csv.close();
 
     std::printf("  wrote %d+2 sample positions to %s\n", n_samples, csv_path.c_str());

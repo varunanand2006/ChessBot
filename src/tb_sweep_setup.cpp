@@ -125,7 +125,7 @@ std::vector<int16_t> sweep_on_host(const SweepSetup& s, int threads, int* passes
         });
         changed = any;
         std::swap(v_old, v_new);
-        if (++passes > MATE) break;  // safety; converges long before this
+        if (++passes > MATE) fail_not_converged("sweep_on_host");
     }
     if (passes_out) *passes_out = passes;
     return v_old;

@@ -56,10 +56,8 @@ uint64_t compute_zobrist(const Position& pos);
 // Design choice: real make/unmake with an explicit state stack, NOT copy-board.
 //   * No ~80-byte Position copy per node — make mutates in place, unmake
 //     reverses it.
-//   * The later CUDA retrograde tablebase phase is built on *unmove*
-//     generation (retrograde analysis walks moves backward). Having an
-//     explicit unmake primitive on the host is exactly what those device
-//     kernels mirror; copy-board would leave nothing to carry forward.
+//   * The GPU kernels work the same way (movegen_device.hpp), so each thread
+//     needs only one Position on its stack.
 //
 // The caller owns the stack: it keeps a StateInfo per ply (e.g. a fixed
 // StateInfo[MAX_PLY] array) and passes the matching slot to make/unmake. This

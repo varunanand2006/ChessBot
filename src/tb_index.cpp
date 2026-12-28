@@ -7,7 +7,7 @@
 #include "attacks.hpp"
 #include "bitboard.hpp"
 #include "slider.hpp"
-#include "tb_symmetry.hpp"  // shared D4 transforms (was a local runtime copy)
+#include "tb_symmetry.hpp"
 
 namespace tb {
 

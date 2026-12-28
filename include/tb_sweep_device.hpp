@@ -131,14 +131,9 @@ CH_HD inline int16_t sweep_start_value(uint8_t state) {
 // group (subs[g] = material minus group g's piece).
 //
 // `v_old` is __restrict__ because the child lookups (v_old[encode(child)]) are a
-// scattered retrograde gather — the worst-latency reads in the kernel. The
-// restrict promise is TRUE: within a pass v_old is a distinct ping-pong buffer
-// that never aliases v_new/state/subs, and no local aliases it either. That lets
-// nvcc route the gather through the read-only data cache (LDG), which suits
-// scattered reads better than an ordinary global load. Pure compiler hint —
-// correctness is unchanged (the host gate still diffs the fixpoint bit-for-bit);
-// the benefit is GPU-only and shows up as l2/tex hit rate in Nsight. On host
-// (GCC) __restrict__ is a no-op-ish aliasing hint, equally harmless.
+// scattered gather. The promise holds: within a pass v_old is a separate buffer
+// from v_new, state and subs. It allows nvcc to read through the read-only data
+// cache (LDG); the gain has not been measured on its own.
 CH_HD inline int16_t sweep_update(uint64_t i, const int16_t* __restrict__ v_old,
                                   const DeviceKingTable& kt,
                                   const DeviceMaterial& mat,
@@ -149,15 +144,10 @@ CH_HD inline int16_t sweep_update(uint64_t i, const int16_t* __restrict__ v_old,
     comb_decode(i, sq, &bit, kt, mat);
     Position pos = sweep_make_position(sq, bit ? Color::Black : Color::White, mat);
 
-    // FUSED legality filter + child evaluation (optimization #1 in cuda/PROFILING.md).
-    // Generate PSEUDO-legal moves, then in a SINGLE make/unmake per move test
-    // king safety and — only if legal — read the child value. The earlier form
-    // filtered legality inside generate_legal (one make/unmake per pseudo move to
-    // test check) and then re-made every legal move here for the child lookup (a
-    // SECOND make/unmake). In this compute-bound kernel that per-move make/unmake
-    // is the dominant cost, so paying it once instead of twice per legal move is
-    // the biggest single win; it also drops one MoveList (~512 B/thread of stack,
-    // the prime occupancy limiter). Measured on-box, not assumed.
+    // Test king safety and read the child value in one make/unmake per move. Calling
+    // generate_legal first would make every legal move twice and need a second
+    // MoveList (~512 B of stack per thread). Measured gain: 1.05x (#1 in
+    // cuda/PROFILING.md).
     MoveList pseudo;
     movegen_dev::generate_pseudo_legal(pos, pseudo, S);
     const Color us   = pos.side_to_move;
@@ -171,9 +161,7 @@ CH_HD inline int16_t sweep_update(uint64_t i, const int16_t* __restrict__ v_old,
 
         if (!movegen_dev::is_attacked(pos, movegen_dev::king_square(pos, us), them, S)) {
             // Legal move. Which group did it capture from? The one now holding
-            // fewer than G.count pieces. popcount is a single POPC instruction
-            // (two for 64 bits) versus the old compare-with-zero, so the cost
-            // should be small next to movegen — re-time KQKR on-box to confirm.
+            // fewer than G.count pieces.
             int captured = -1;
             for (int g = 0; g < mat.num_groups; ++g) {
                 const DeviceGroup& G = mat.groups[g];

@@ -5,7 +5,7 @@
 // sweep_on_host runs the device update (CH_HD) Jacobi-style on the HOST to
 // a fixpoint. Its value[] must equal solve_sweep_comb's value[] at EVERY index —
 // a full local gate with no GPU. The device half (cuda/sweep_check.cu)
-// then runs the same update in a kernel and diffs against solve_sweep_comb.
+// then runs the same update in a kernel and diffs against the dense CPU solver.
 //
 // This is a real cross-check, not a tautology: the reference sweep uses a
 // different algorithm shape than the oracle — Jacobi ping-pong vs in-place

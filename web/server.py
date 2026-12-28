@@ -25,7 +25,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
 
 
@@ -70,9 +70,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = "index.html" if self.path in ("/", "") else self.path.lstrip("/")
-        if ".." in path:  # no directory traversal outside web/
+        # Check the resolved path, not the text: on Windows, joining HERE with
+        # "C:/..." drops HERE, so looking for ".." is not enough.
+        full = os.path.realpath(os.path.join(HERE, path))
+        if not full.startswith(HERE + os.sep):
             return self._send(403, "forbidden", "text/plain")
-        full = os.path.join(HERE, path)
         if not os.path.isfile(full):
             return self._send(404, "not found", "text/plain")
         ctype = "text/html" if full.endswith(".html") else "text/plain"

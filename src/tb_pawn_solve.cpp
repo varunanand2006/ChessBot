@@ -167,12 +167,8 @@ void MaterialTables::solve(PawnTable& out) {
         for (std::thread& w : workers) w.join();
         Table& t = out.table;
         for (const Table& x : stats) {
-            t.wins   += x.wins;
-            t.losses += x.losses;
-            t.draws  += x.draws;
-            t.passes       = std::max(t.passes, x.passes);
-            t.max_win_dtm  = std::max(t.max_win_dtm, x.max_win_dtm);
-            t.max_loss_dtm = std::max(t.max_loss_dtm, x.max_loss_dtm);
+            t.merge(x);
+            t.passes = std::max(t.passes, x.passes);
         }
     }
 }
@@ -201,8 +197,8 @@ void MaterialTables::solve_slice(PawnTable& out, std::size_t slice, Table& stats
         MoveList ml;
         movegen::generate_legal(pos, ml);
         if (ml.size() == 0) {
-            if (movegen::in_check(pos)) { value[base + k] = static_cast<int16_t>(-MATE); ++stats.losses; }
-            else                        { ++stats.draws; }  // stalemate
+            if (movegen::in_check(pos)) value[base + k] = static_cast<int16_t>(-MATE);
+            stats.add(value[base + k], base + k);  // checkmate, or stalemate (0)
             continue;
         }
         Node n{static_cast<uint32_t>(k), static_cast<uint32_t>(edges.size()), kNone};
@@ -243,19 +239,11 @@ void MaterialTables::solve_slice(PawnTable& out, std::size_t slice, Table& stats
                 changed = true;
             }
         }
-        if (++passes > MATE) {
-            std::fprintf(stderr, "MaterialTables: slice did not converge\n");
-            std::abort();
-        }
+        if (++passes > MATE) fail_not_converged("MaterialTables");
     }
     stats.passes = std::max(stats.passes, passes);
 
-    for (std::size_t i = 0; i < live; ++i) {
-        const int16_t x = v[nodes[i].offset];
-        if (x > 0)      { ++stats.wins;   stats.max_win_dtm  = std::max(stats.max_win_dtm, win_dtm(x)); }
-        else if (x < 0) { ++stats.losses; stats.max_loss_dtm = std::max(stats.max_loss_dtm, loss_dtm(x)); }
-        else            { ++stats.draws; }
-    }
+    for (std::size_t i = 0; i < live; ++i) stats.add(v[nodes[i].offset], base + nodes[i].offset);
 }
 
 }  // namespace tb

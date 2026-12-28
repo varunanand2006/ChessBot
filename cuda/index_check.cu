@@ -1,10 +1,10 @@
 // Gate (primitives) — the combinatorial number system + D4 symmetry
 // run on the DEVICE and produce results bit-identical to the host.
 //
-// combinatorial.hpp and tb_symmetry.hpp are now CH_HD-annotated, so the SAME
+// combinatorial.hpp and tb_symmetry.hpp are CH_HD-annotated, so the SAME
 // functions the CPU indexer uses compile for the device. This harness proves
 // they compute the same thing on the GPU — the prerequisite for the full
-// device CombIndex port (step 1c), whose bit-exact-vs-host diffing is only
+// device CombIndex, whose bit-exact-vs-host diffing is only
 // meaningful if the primitives underneath already agree.
 //
 // Three checks, mirroring tests/test_combinatorial.cpp but executed on-device:
@@ -24,19 +24,9 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "cuda_check.hpp"
 #include "combinatorial.hpp"
 #include "tb_symmetry.hpp"
-
-#define CUDA_CHECK(call)                                                       \
-    do {                                                                       \
-        cudaError_t err_ = (call);                                             \
-        if (err_ != cudaSuccess) {                                            \
-            std::fprintf(stderr, "CUDA error %s at %s:%d: %s\n",              \
-                         cudaGetErrorName(err_), __FILE__, __LINE__,          \
-                         cudaGetErrorString(err_));                           \
-            std::exit(2);                                                      \
-        }                                                                      \
-    } while (0)
 
 // --- A. binom over the whole triangle --------------------------------------
 __global__ void k_binom(uint64_t* out) {

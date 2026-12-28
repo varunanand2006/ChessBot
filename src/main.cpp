@@ -16,6 +16,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "bitboard.hpp"
 #include "eval.hpp"
 #include "movegen.hpp"
+#include "parallel_for.hpp"
 #include "perft.hpp"
 #include "position.hpp"
 #include "search.hpp"
@@ -76,11 +78,6 @@ int run_perft(int argc, char** argv, bool divide) {
     return 0;
 }
 
-// Material-name parsing (letter_to_type / type_letter / parse_material) lives in
-// tb_material.hpp so the CUDA solve/dump harness shares one parser. The dense
-// tb::Index tools below cap at 4 men (max_extras = 2); the comb harness passes a
-// larger cap for 5-man.
-
 // A solved <=4-man table with or without pawns, behind one interface.
 struct SolvedTable {
     tb::Table table;
@@ -117,14 +114,10 @@ int run_tb(int argc, char** argv) {
                 name.c_str(), t.value.size(), t.wins, t.losses, t.draws,
                 t.max_win_dtm, (t.max_win_dtm + 1) / 2);
 
-    // Show a deepest-forced-mate position (the hardest win) as a concrete,
-    // externally-verifiable FEN. Longest mate => smallest positive value.
+    // The hardest win, as a FEN that can be checked elsewhere.
     if (t.wins > 0) {
-        std::size_t deepest = 0;
-        for (std::size_t i = 0; i < t.value.size(); ++i)
-            if (t.value[i] > 0 && tb::win_dtm(t.value[i]) == t.max_win_dtm) { deepest = i; break; }
         Position pos;
-        solved.decode(deepest, pos);
+        solved.decode(t.deepest_win, pos);
         std::printf("deepest win (%d-ply mate): %s\n", t.max_win_dtm, to_fen(pos).c_str());
     }
     return 0;
@@ -148,15 +141,8 @@ int run_tbdump(int argc, char** argv) {
     // (deepest win / deepest loss) where bugs are most likely to hide.
     std::vector<std::size_t> picks;
     for (int k = 0; k < n; ++k) picks.push_back(static_cast<std::size_t>(k) * N / static_cast<std::size_t>(n));
-    std::size_t deepest_win = 0, deepest_loss = 0;
-    int best_win = -1, best_loss = -1;
-    for (std::size_t i = 0; i < N; ++i) {
-        const int16_t v = t.value[i];
-        if (v > 0 && tb::win_dtm(v)  > best_win)  { best_win  = tb::win_dtm(v);  deepest_win  = i; }
-        if (v < 0 && tb::loss_dtm(v) > best_loss) { best_loss = tb::loss_dtm(v); deepest_loss = i; }
-    }
-    if (best_win  >= 0) picks.push_back(deepest_win);
-    if (best_loss >= 0) picks.push_back(deepest_loss);
+    if (t.wins)   picks.push_back(t.deepest_win);
+    if (t.losses) picks.push_back(t.deepest_loss);
 
     for (std::size_t i : picks) {
         // Pawn tables contain unused slots: step to the next real position.
@@ -172,18 +158,26 @@ int run_tbdump(int argc, char** argv) {
 
 // ---- Tablebase persistence -------------------------------------------------
 
-// Recompute WDL + deepest mate over a value payload (comb-indexed). Used by both
-// tbsave (report what was written) and tbload (report what was read), so the two
-// commands print comparable numbers for the same material.
-void value_stats(const std::vector<int16_t>& value, std::size_t& w, std::size_t& l,
-                 std::size_t& d, int& max_win_dtm) {
-    w = l = d = 0;
-    max_win_dtm = 0;
-    for (const int16_t v : value) {
-        if (v > 0)      { ++w; max_win_dtm = std::max(max_win_dtm, tb::win_dtm(v)); }
-        else if (v < 0) { ++l; }
-        else            { ++d; }
-    }
+// Count a table that was solved elsewhere or read from a file, where nothing says
+// which indices are legal. Won and lost ones always are; a 0 is a draw only if the
+// index decodes to a position where the side not to move is not in check.
+// Threaded, because a 5-piece table has up to 180 million zeros to decode.
+template <class Decode>
+void count_values(const std::vector<int16_t>& value, int threads, Decode decode, tb::Stats& out) {
+    std::mutex lock;
+    parallel_for(value.size(), threads, [&](std::size_t lo, std::size_t hi) {
+        tb::Stats mine;
+        for (std::size_t i = lo; i < hi; ++i) {
+            if (value[i] == 0) {
+                Position pos;
+                if (!decode(i, pos)) continue;
+                if (movegen::is_attacked(pos, movegen::king_square(pos, ~pos.side_to_move), pos.side_to_move)) continue;
+            }
+            mine.add(value[i], i);
+        }
+        const std::lock_guard<std::mutex> hold(lock);
+        out.merge(mine);
+    });
 }
 
 // chess tbsave <material> <path>: solve on the CPU with the GPU kernels' code and
@@ -211,19 +205,19 @@ int run_tbsave(int argc, char** argv) {
         if (!setup) return 1;
         t.value = tb::pawn_sweep_host(*setup, threads);
         if (!tb::write_table(path, setup->index, t.value)) return 1;
+        count_values(t.value, threads, [&](std::size_t i, Position& pos) { return setup->index.decode_pos(i, pos); }, t);
     } else {
         const tb::CombIndex idx(extras);
         const auto setup = tb::build_sweep_setup(idx, load);
         if (!setup) return 1;
         t.value = tb::sweep_on_host(*setup, threads);
         if (!tb::write_table(path, idx, t)) return 1;
+        count_values(t.value, threads, [&](std::size_t i, Position& pos) { pos = idx.decode_pos(i); return true; }, t);
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 
-    std::size_t w, l, d; int mw;
-    value_stats(t.value, w, l, d, mw);
     std::printf("wrote %s  N=%zu  W=%zu L=%zu D=%zu  maxWinDTM=%d plies (mate-in-%d)  %.1fs\n",
-                path, t.value.size(), w, l, d, mw, (mw + 1) / 2, secs);
+                path, t.value.size(), t.wins, t.losses, t.draws, t.max_win_dtm, (t.max_win_dtm + 1) / 2, secs);
     return 0;
 }
 
@@ -237,10 +231,11 @@ int run_tbload(int argc, char** argv) {
 
     std::vector<int16_t> value(tbl->size());
     for (std::size_t i = 0; i < tbl->size(); ++i) value[i] = tbl->value_at(i);
-    std::size_t w, l, d; int mw;
-    value_stats(value, w, l, d, mw);
+    tb::Stats stats;
+    count_values(value, default_threads(), [&](std::size_t i, Position& pos) { return tbl->decode_pos(i, pos); }, stats);
     std::printf("loaded %s  material=%s  N=%zu  W=%zu L=%zu D=%zu  maxWinDTM=%d plies (mate-in-%d)\n",
-                argv[2], tbl->name().c_str(), tbl->size(), w, l, d, mw, (mw + 1) / 2);
+                argv[2], tbl->name().c_str(), tbl->size(), stats.wins, stats.losses, stats.draws, stats.max_win_dtm,
+                (stats.max_win_dtm + 1) / 2);
 
     // Demo-ready positions: the deepest forced mate for each side to move. Both
     // are needed: in e.g. KRNKQ the deepest mate (mate-in-69) belongs to the

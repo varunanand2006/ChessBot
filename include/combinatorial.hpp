@@ -1,7 +1,7 @@
 // Combinatorial number system — the arithmetic primitive under 5-man (and
 // larger) tablebase indexing.
 //
-// WHY this exists: the current tb::Index reserves one table slot per raw
+// WHY this exists: tb::Index reserves one table slot per raw
 // square-tuple (a dense 64^men array). That is ~134 MB at 4 men and explodes at
 // 5+ (64^5 = 1.07e9 slots). It also can't represent identical pieces (two white
 // rooks) without double-counting the ordered pair. Both problems dissolve if we
@@ -15,8 +15,7 @@
 //
 // STYLE: header-only + constexpr + pointer-based (no allocation, no std::vector).
 // The binomial table is built at compile time. Deliberately kept free of any
-// chess types so it (a) unit-tests as pure math and (b) ports verbatim to CUDA
-// device code later — the retrograde kernels need this exact index arithmetic.
+// chess types, so it unit-tests as pure math. The GPU kernels use it too.
 
 #pragma once
 
@@ -63,8 +62,7 @@ CH_HD constexpr uint64_t binom(int n, int k) {
     // O(n^2) per position): exact multiplicative form. r stays == C(n-k+i, i) after
     // each step (an integer, so every division is exact), and for k<=20 the running
     // product never exceeds 2^64 (C(64,20)*64 ~ 1e18 < 1.8e19). O(k), and O(1) for
-    // the k==1 hot path. This is Phase-4 candidate #3 done in arithmetic — no
-    // __constant__ table/upload plumbing.
+    // the k==1 hot path (#3 in cuda/PROFILING.md).
     if (k <= 20) {
         uint64_t r = 1;
         for (int i = 1; i <= k; ++i) r = r * static_cast<uint64_t>(n - k + i) / static_cast<uint64_t>(i);

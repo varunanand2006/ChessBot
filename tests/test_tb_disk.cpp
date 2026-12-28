@@ -10,8 +10,9 @@
 // Together these prove the format is lossless and the rebuilt-on-load CombIndex
 // probes the same values the solver produced.
 //
-// No <filesystem>: the rest of the suite avoids it, and on this MinGW an older
-// libstdc++ on PATH lacks its runtime entry points. Plain stdio + $TEMP suffices.
+// This test and test_tb_probe use std::filesystem. On Windows they exit with
+// 0xc0000139 if an older libstdc++ (such as Git Bash's) comes before the compiler's
+// on PATH.
 
 #include <cstdint>
 #include <cstdio>

@@ -16,20 +16,10 @@
 #include <cstdlib>
 #include <vector>
 
+#include "cuda_check.hpp"
 #include "tb_comb_index.hpp"          // host CombIndex (reference + fill_device)
 #include "tb_comb_index_device.hpp"   // POD structs + CH_HD comb_encode/decode
 #include "types.hpp"
-
-#define CUDA_CHECK(call)                                                       \
-    do {                                                                       \
-        cudaError_t err_ = (call);                                             \
-        if (err_ != cudaSuccess) {                                            \
-            std::fprintf(stderr, "CUDA error %s at %s:%d: %s\n",              \
-                         cudaGetErrorName(err_), __FILE__, __LINE__,          \
-                         cudaGetErrorString(err_));                           \
-            std::exit(2);                                                      \
-        }                                                                      \
-    } while (0)
 
 // One thread per index: decode then re-encode entirely on the device.
 __global__ void k_roundtrip(uint64_t n, tb::DeviceKingTable kt,
